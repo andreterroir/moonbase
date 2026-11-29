@@ -174,4 +174,9 @@ void ltruncate(struct Log *log, uint64_t offset);
 // Fsync the log and free the resources.
 void lclose(struct Log log);
 
+// CRC routines for caller verification of large payloads.
+#define CRC32C_INIT 0xffffffffu
+uint32_t crc32c_ext(uint32_t crc, const char *buf, int count);
+uint32_t crc32c_fin(uint32_t crc);
+
 #endif

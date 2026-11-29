@@ -72,12 +72,13 @@ struct Log lopen_append(char *dev_path)
 			// the offset to rewind to if payload CRC verification fails
 			int64_t rewind_offset = log.roffset - (RHEADER_SIZE + MAX_PAYLOAD);
 			// process large payload in full
-			uint32_t crc = crc32c(rbuf, MAX_PAYLOAD);
+			uint32_t crc = crc32c_ext(CRC32C_INIT, rbuf, MAX_PAYLOAD);
 			for (int count = rheader.plen - MAX_PAYLOAD; count > 0; count -= MAX_PAYLOAD) {
 				int chunk_size = count < MAX_PAYLOAD ? count : MAX_PAYLOAD;
 				lread(&log, rbuf, chunk_size);
 				crc = crc32c_ext(crc, rbuf, chunk_size);
 			}
+			crc = crc32c_fin(crc);
 			if (crc != rheader.pcrc) {
 				lrewind(&log, rewind_offset);
 				break; // invalid payload CRC
@@ -410,12 +411,10 @@ const char* readu64le(const char *buf, uint64_t *i)
 	return buf + sizeof(uint64_t);
 }
 
-#define CRC32C_INIT 0xffffffffu
-
 uint32_t crc32c(const char *buf, int count)
 {
 	assert(count > 0);
-	return crc32c_ext(CRC32C_INIT, buf, count);
+	return crc32c_fin(crc32c_ext(CRC32C_INIT, buf, count));
 }
 
 uint32_t crc32c_ext(uint32_t crc, const char *buf, int count)
@@ -457,6 +456,11 @@ uint32_t crc32c_ext(uint32_t crc, const char *buf, int count)
 
 	assert(ptr == eptr);
 
+	return crc;
+}
+
+uint32_t crc32c_fin(uint32_t crc)
+{
 	return crc ^ 0xffffffffu;
 }
 
