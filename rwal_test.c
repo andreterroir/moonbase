@@ -138,7 +138,6 @@ void _encode_rheader()
 	const int irnd = 0xfeed;
 
 	encode_rheader(buf, iseq, irnd, payload, plen);
-	printhex("record", buf, sizeof(buf));
 
 	const char *bp = buf;
 
