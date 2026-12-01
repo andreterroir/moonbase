@@ -246,8 +246,6 @@ void lread(struct Log *log, char *buf, int count)
 		int buf_bytes = BSIZE - buf_offset;
 		assert(buf_offset + buf_bytes == BSIZE);
 		int to_read = count < buf_bytes ? count : buf_bytes;
-		printf("to_read: %d at buf_offset: %d, buf_bytes: %d\n", to_read,
-			buf_offset, buf_bytes);
 		assert(buf_offset + to_read <= BSIZE);
 		memcpy(buf, log->buf + buf_offset, to_read);
 		log->roffset += to_read;
@@ -571,8 +569,6 @@ void append(int fd, char *buf, uint64_t *offset, char *bytes, int count)
 		assert(buf_offset + buf_free == BSIZE);
 		// up to buf_free bytes
 		ssize_t to_copy = count < buf_free ? count: buf_free;
-		printf("to_copy: %ld at buf_offset: %ld, buf_free: %ld\n",
-				to_copy, buf_offset, buf_free);
 		assert(buf_offset + to_copy <= BSIZE);
 		// The record payload is copied to the buffer first, which
 		// ensures the alignment requirements are specified, but is
