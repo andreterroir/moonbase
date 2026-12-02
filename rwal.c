@@ -40,7 +40,7 @@ void bread(int fd, char *buf);
 void bwrite(int fd, char *buf);
 void bseek(int fd, off_t offset);
 void append(int fd, char *buf, uint64_t *offset, char *bytes, int count);
-void assert_foffset(struct Log log, off_t expected);
+void assert_offset(int fd, off_t expected);
 
 // === Interface ===
 
@@ -55,7 +55,7 @@ struct Log lopen_read(char *path)
 	}
 	bread(log.fd, log.buf);
 
-	assert_foffset(log, log.header.soffset + BSIZE);
+	assert_offset(log.fd, log.header.soffset + BSIZE);
 
 	return log;
 }
@@ -169,6 +169,7 @@ struct Log lopen(char *path)
 		parse_header(buf, &header);
 
 		bseek(fd, 0);
+		assert_offset(fd, 0);
 		bwrite(fd, buf);
 		if (fsync(fd) == -1) {
 			perror("fsyncing new header failed");
@@ -178,7 +179,7 @@ struct Log lopen(char *path)
 		printf("written the log device header block\n");
 	}
 	struct Log log = { header, fd, buf };
-	assert_foffset(log, BSIZE);
+	assert_offset(log.fd, BSIZE);
 	return log;
 }
 
@@ -566,7 +567,7 @@ void bwrite(int fd, char *buf)
 void bseek(int fd, off_t offset)
 {
 	off_t block_offset = offset / BSIZE * BSIZE;
-	off_t old_offset = lseek(fd, block_offset, SEEK_SET);
+	off_t old_offset = lseek(fd, 0, SEEK_CUR);
 	printf("seek: %ld -> %ld\n", old_offset, block_offset);
 	off_t new_offset = lseek(fd, block_offset, SEEK_SET);
 	if (new_offset == -1) {
@@ -611,8 +612,8 @@ void append(int fd, char *buf, uint64_t *offset, char *bytes, int count)
 	assert(count == 0);
 }
 
-void assert_foffset(struct Log log, off_t expected)
+void assert_offset(int fd, off_t expected)
 {
-	off_t offset = lseek(log.fd, 0, SEEK_CUR);
+	off_t offset = lseek(fd, 0, SEEK_CUR);
 	assert(offset == expected);
 }
