@@ -28,35 +28,48 @@ const char init_header[HEADER_SIZE] = {
 	0xAA, 0xAA, 0xAA, 0xAA, // crc: placeholder
 };
 
-struct Log lopen(char *dev_path);
+/*
+   Open an existing or initialize a new log. path could
+   be either a regular file or a block device.
+   Positions the log file offset at the beginning of the first
+   data block.
+ */
+struct Log lopen(char *path);
 void write_header(char *buf, struct Header header);
 void bread(int fd, char *buf);
 void bwrite(int fd, char *buf);
 void bseek(int fd, off_t offset);
 void append(int fd, char *buf, uint64_t *offset, char *bytes, int count);
+void assert_foffset(struct Log log, off_t expected);
 
 // === Interface ===
 
-struct Log lopen_read(char *dev_path)
+struct Log lopen_read(char *path)
 {
-	struct Log log = lopen(dev_path);
+	struct Log log = lopen(path);
 
 	// start at the beginning of the log
 	log.roffset = log.header.soffset;
-	bseek(log.fd, log.roffset);
+	if (log.roffset != BSIZE) {
+		bseek(log.fd, log.roffset);
+	}
 	bread(log.fd, log.buf);
+
+	assert_foffset(log, log.header.soffset + BSIZE);
 
 	return log;
 }
 
-struct Log lopen_append(char *dev_path)
+struct Log lopen_append(char *path)
 {
-	struct Log log = lopen(dev_path);
+	struct Log log = lopen(path);
 
 	// start at the last known log tail
 	log.roffset = log.header.eoffset;
 	// read the eoffset block
-	bseek(log.fd, log.roffset);
+	if (log.roffset != BSIZE) {
+		bseek(log.fd, log.roffset);
+	}
 	bread(log.fd, log.buf);
 
 	// discover the actual log tail
@@ -93,9 +106,9 @@ struct Log lopen_append(char *dev_path)
 	return log;
 }
 
-struct Log lopen(char *dev_path)
+struct Log lopen(char *path)
 {
-	int fd = open(dev_path, O_RDWR | O_DIRECT);
+	int fd = open(path, O_RDWR | O_DIRECT);
 	if (fd == -1)
 	{
 		perror("open failed");
@@ -111,12 +124,12 @@ struct Log lopen(char *dev_path)
 	printf("logical block size: %d\n", block_size);
 
 	struct statx stats;
-	if (statx(0, dev_path, 0, STATX_DIOALIGN, &stats) == -1) {
+	if (statx(0, path, 0, STATX_DIOALIGN, &stats) == -1) {
 		perror("failed to get O_DIRECT alignment requirements");
 		exit(1);
 	}
 	if (stats.stx_dio_mem_align == 0) {
-		printf("direct I/O is not supported for %s\n", dev_path);
+		printf("direct I/O is not supported for %s\n", path);
 		exit(2);
 	}
 	printf("DIO buffer alignment: %d\n", stats.stx_dio_mem_align);
@@ -147,6 +160,11 @@ struct Log lopen(char *dev_path)
 		printf("device size: %llu bytes\n", device_bytes);
 		uint64_t blocks = device_bytes / BSIZE;
 
+		// FIXME this assumes that the block size does not change
+		// The size can be recorded in bytes but this does not
+		// address the issue of being able to read the entirety of
+		// the file after a block size change (if the new size is
+		// not a multiple of the block size anymore).
 		initialize_header(buf, blocks);
 		parse_header(buf, &header);
 
@@ -159,7 +177,9 @@ struct Log lopen(char *dev_path)
 
 		printf("written the log device header block\n");
 	}
-	return (struct Log){ header, fd, buf };
+	struct Log log = { header, fd, buf };
+	assert_foffset(log, BSIZE);
+	return log;
 }
 
 void encode_rheader(char *buf, uint32_t iseq, uint32_t irnd, const char *bytes, int count)
@@ -546,12 +566,13 @@ void bwrite(int fd, char *buf)
 void bseek(int fd, off_t offset)
 {
 	off_t block_offset = offset / BSIZE * BSIZE;
+	off_t old_offset = lseek(fd, block_offset, SEEK_SET);
+	printf("seek: %ld -> %ld\n", old_offset, block_offset);
 	off_t new_offset = lseek(fd, block_offset, SEEK_SET);
 	if (new_offset == -1) {
 		perror("bseek");
 		exit(1);
 	}
-	printf("seek offset: %ld\n", new_offset);
 	assert(new_offset == block_offset);
 }
 
@@ -588,4 +609,10 @@ void append(int fd, char *buf, uint64_t *offset, char *bytes, int count)
 		bytes += to_copy;
 	}
 	assert(count == 0);
+}
+
+void assert_foffset(struct Log log, off_t expected)
+{
+	off_t offset = lseek(log.fd, 0, SEEK_CUR);
+	assert(offset == expected);
 }

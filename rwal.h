@@ -147,9 +147,9 @@ struct Log {
 // needs to be read to discover the tail by starting at eoffset and discarding
 // the record data.
 // Open the log for initial replay of record data.
-struct Log lopen_read(char *dev_path);
+struct Log lopen_read(char *path);
 // Open the log directly for appending.
-struct Log lopen_append(char *dev_path);
+struct Log lopen_append(char *path);
 
 // Serialize payload into a record, computing the header.
 void lappend_record(struct Log *log, char *payload, int count);
