@@ -273,6 +273,7 @@ void lread(struct Log *log, char *buf, int count)
 		count -= to_read;
 		buf += to_read;
 		if (to_read == buf_bytes) {
+			printf("roffset: %ld, eoffset: %ld\n", log->roffset, log->header.eoffset);
 			// TODO the seek should not be necessary
 			bseek(log->fd, log->roffset);
 			bread(log->fd, log->buf);
@@ -299,6 +300,7 @@ void parse_rheader(const char *buf, struct RecordHeader *header)
 int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 {
 	assert(log->roffset != -1); // log must be set to read mode via lrewind
+	printf("roffset: %ld\n", log->roffset);
 	int64_t record_offset = log->roffset;
 	char header_buf[RHEADER_SIZE];
 	lread(log, header_buf, RHEADER_SIZE);
@@ -567,14 +569,15 @@ void bwrite(int fd, char *buf)
 // Q is lseek no-op if already at the offset?
 void bseek(int fd, off_t offset)
 {
-	off_t block_offset = offset / BSIZE * BSIZE;
 	off_t old_offset = lseek(fd, 0, SEEK_CUR);
+	off_t block_offset = offset / BSIZE * BSIZE;
 	printf("seek: %ld -> %ld\n", old_offset, block_offset);
 	off_t new_offset = lseek(fd, block_offset, SEEK_SET);
 	if (new_offset == -1) {
 		perror("bseek");
 		exit(1);
 	}
+	printf("seek %ld -> %ld\n", old_offset, new_offset);
 	assert(new_offset == block_offset);
 }
 

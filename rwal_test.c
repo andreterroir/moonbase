@@ -302,7 +302,8 @@ void _append_within_first_block()
 	TEST_ASSERT_NOT_NULL(fresh.buf);
 	TEST_ASSERT_EQUAL(BSIZE, pread(fd, fresh.buf, BSIZE, BSIZE));
 	// start reads at the beginnning of the first data block
-	fresh.roffset = BSIZE;
+	//fresh.roffset = BSIZE;
+	lrewind(&fresh, BSIZE);
 
 	int n = 0;
 	struct RecordHeader rheader;
@@ -372,18 +373,25 @@ void _append_split_header()
 
 	char new_record[] = { 0xde, 0xad, 0xbe, 0xef };
 	lappend_record(&log, new_record, sizeof new_record);
+	printf("appended new record\n");
 	lfsync(log);
+	printf("fsynced log\n");
 
 	char reread[BSIZE];
 	TEST_ASSERT_EQUAL(BSIZE, pread(fd, reread, BSIZE, BSIZE));
 	// the already existing records are preserved after append
 	TEST_ASSERT_EQUAL_MEMORY(block, reread, existing_bytes);
 
+	printf("creating new log\n");
 	struct Log fresh = log;
 	fresh.buf = aligned_alloc(4096, BSIZE);
+	fresh.header.eoffset = BSIZE;
 	TEST_ASSERT_NOT_NULL(fresh.buf);
 	TEST_ASSERT_EQUAL(BSIZE, pread(fd, fresh.buf, BSIZE, BSIZE));
-	fresh.roffset = BSIZE;
+	//fresh.roffset = BSIZE;
+	lrewind(&fresh, BSIZE);
+	printf("rewound log\n");
+
 	n = 0;
 	while (lread_record(&fresh, &rheader, payload) != -1) {
 		n++;
@@ -442,6 +450,7 @@ void _append_split_payload()
 	TEST_ASSERT_NOT_NULL(fresh.buf);
 	TEST_ASSERT_EQUAL(BSIZE, pread(fd, fresh.buf, BSIZE, BSIZE));
 	fresh.roffset = BSIZE;
+	//lrewind(&fresh, BSIZE);
 
 	int n = 0;
 	struct RecordHeader rheader;
@@ -501,8 +510,10 @@ void _append_multiblock_payload()
 	int n = 0;
 	struct RecordHeader rheader;
 	char payload[plen];
+	printf("reading multiblock records\n");
 	while (lread_record(&fresh, &rheader, payload) != -1)
 		n++;
+	printf("read multiblock records\n");
 	TEST_ASSERT_EQUAL(rcount, n);
 	TEST_ASSERT_EQUAL(BSIZE + data_size, fresh.roffset);
 
