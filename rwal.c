@@ -273,6 +273,7 @@ void lread(struct Log *log, char *buf, int count)
 		count -= to_read;
 		buf += to_read;
 		if (to_read == buf_bytes) {
+			// TODO the seek should not be necessary
 			bseek(log->fd, log->roffset);
 			bread(log->fd, log->buf);
 		}
