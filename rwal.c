@@ -167,6 +167,9 @@ struct Log lopen(char *path)
 		// not a multiple of the block size anymore).
 		initialize_header(buf, blocks);
 		parse_header(buf, &header);
+		assert(header.ioffset == BSIZE
+				&& header.soffset == BSIZE
+				&& header.eoffset == BSIZE);
 
 		bseek(fd, 0);
 		assert_offset(fd, 0);
