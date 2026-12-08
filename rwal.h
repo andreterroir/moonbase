@@ -52,10 +52,13 @@ struct Header {
    both the header and the record format. A change in format requires
    checkpointing log data, truncating the log and rewriting the header.
 
-   The start offset points to the first record in the log. End offset points to
-   the offset after the last record. When the log is initialized both offsets
-   point to the beginning of the first block. Start and end offsets are equal
-   only when the log is empty.
+   The start offset points to the first record in the log, which is equal or
+   higher than the incarnation offset. End offset points to the offset after
+   the last record. When the log is initialized all three offsets point to the
+   beginning of the first block. Start and end offsets are equal only when the
+   log is empty. The offsets are calculated from the beginning of the log (not
+   from the beginning of first data block) and their values are always
+   block-aligned.
 
    The header is not updated on each append - in a steady state the current end
    offset is tracked in memory. The on-disk value is out of date - log contains
@@ -115,7 +118,7 @@ struct RecordHeader {
 
    INVARIANTS
 
-   - An initial header durable before any records are appended.
+   - An initial header is durable before any records are appended.
    - Record appends are durable before header.
    - An updated header is durable on a new incarnation.
    - An application must durably checkpoint the data before trimming or
