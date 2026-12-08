@@ -48,15 +48,15 @@ struct Log lopen_read(char *path)
 {
 	struct Log log = lopen(path);
 
-	// start at the beginning of the log
-	log.roffset = log.header.soffset;
-	if (log.roffset != BSIZE) {
-		bseek(log.fd, log.roffset);
+	if (log.header.soffset != BSIZE) {
+		bseek(log.fd, log.header.soffset);
 	}
 	bread(log.fd, log.buf);
 
 	assert_offset(log.fd, log.header.soffset + BSIZE);
 
+	// start at the beginning of the log
+	log.roffset = log.header.soffset;
 	return log;
 }
 
@@ -349,6 +349,13 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 
 void lclose(struct Log log)
 {
+	// TODO the assertions must conssider circular offsets
+	assert(log.header.ioffset >= BSIZE
+			&& log.header.ioffset % BSIZE == 0);
+	assert(log.header.soffset >= log.header.ioffset
+			&& log.header.soffset % BSIZE == 0);
+	assert(log.header.eoffset >= log.header.soffset);
+
 	// flush the current block if started
 	if (log.header.eoffset % BSIZE != 0) {
 		bseek(log.fd, log.header.eoffset);
@@ -402,6 +409,7 @@ int parse_header(const char *buf, struct Header *header)
 				"0x%02X\n", crc, header->crc);
 		exit(1);
 	}
+	// TODO the assertions must conssider circular offsets
 	assert(header->irnd != 0);
 	assert(header->blocks > 0);
 	assert(header->ioffset >= BSIZE);
@@ -538,7 +546,7 @@ void write_header(char *buf, struct Header header) {
 }
 
 // Read one block of data (BSIZE bytes) from fd into buf, which is asummed
-// to have a size of least BSIZE.
+// to have a size of at least BSIZE.
 void bread(int fd, char *buf)
 {
 	ssize_t bytes_read = read(fd, buf, BSIZE);
