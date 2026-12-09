@@ -9,6 +9,7 @@
 #include <stdlib.h> // exit, aligned_alloc
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <sys/stat.h> // statx
 #include <unistd.h> // read
 
@@ -48,15 +49,14 @@ struct Log lopen_read(char *path)
 {
 	struct Log log = lopen(path);
 
+	// start at the beginning of the log
 	if (log.header.soffset != BSIZE) {
 		bseek(log.fd, log.header.soffset);
 	}
 	bread(log.fd, log.buf);
-
 	assert_offset(log.fd, log.header.soffset + BSIZE);
-
-	// start at the beginning of the log
 	log.roffset = log.header.soffset;
+
 	return log;
 }
 
@@ -65,12 +65,12 @@ struct Log lopen_append(char *path)
 	struct Log log = lopen(path);
 
 	// start at the last known log tail
-	log.roffset = log.header.eoffset;
-	// read the eoffset block
-	if (log.roffset != BSIZE) {
-		bseek(log.fd, log.roffset);
+	if (log.header.eoffset != BSIZE) {
+		bseek(log.fd, log.header.eoffset);
 	}
 	bread(log.fd, log.buf);
+	assert_offset(log.fd, log.header.eoffset + BSIZE);
+	log.roffset = log.header.eoffset;
 
 	// discover the actual log tail
 	struct RecordHeader rheader;
@@ -106,59 +106,74 @@ struct Log lopen_append(char *path)
 	return log;
 }
 
+// TODO do not hardcode the size
+#define NEW_FILE_BLOCKS 1000
+
 struct Log lopen(char *path)
 {
-	int fd = open(path, O_RDWR | O_DIRECT);
+	int fd = open(path, O_CREAT | O_RDWR | O_DIRECT);
 	if (fd == -1)
 	{
 		perror("open failed");
 		exit(1);
 	}
 
-	int block_size;
-	if (ioctl(fd, BLKSSZGET, &block_size) == -1)
-	{
-		perror("failed to get logical block size");
-		exit(1);
+	char *buf;
+	struct stat sb;
+	fstat(fd, &sb);
+	if (S_ISBLK(sb.st_mode)) {
+		int block_size;
+		if (ioctl(fd, BLKSSZGET, &block_size) == -1)
+		{
+			perror("failed to get logical block size");
+			exit(1);
+		}
+		printf("logical block size: %d\n", block_size);
+
+		struct statx stats;
+		if (statx(0, path, 0, STATX_DIOALIGN, &stats) == -1) {
+			perror("failed to get O_DIRECT alignment requirements");
+			exit(1);
+		}
+		if (stats.stx_dio_mem_align == 0) {
+			printf("direct I/O is not supported for %s\n", path);
+			exit(2);
+		}
+		printf("DIO buffer alignment: %d\n", stats.stx_dio_mem_align);
+		printf("DIO offset alignement: %d\n", stats.stx_dio_offset_align);
+
+		buf = (char *) aligned_alloc(stats.stx_dio_mem_align, BSIZE);
+		intptr_t bufptr_int = (intptr_t) buf;
+		printf("buffer address: 0x%lx\n", bufptr_int);
+
+		// Verify direct I/O requirements:
+		// buffer size must be mutliple of block size
+		assert(BSIZE % block_size == 0);
+		// buffer must be aligned at the block size
+		assert((bufptr_int & (block_size - 1)) == 0);
+	} else {
+		fallocate(fd, 0, 0, NEW_FILE_BLOCKS * BSIZE);
+		buf = (char *) aligned_alloc(BSIZE, BSIZE);
 	}
-	printf("logical block size: %d\n", block_size);
-
-	struct statx stats;
-	if (statx(0, path, 0, STATX_DIOALIGN, &stats) == -1) {
-		perror("failed to get O_DIRECT alignment requirements");
-		exit(1);
-	}
-	if (stats.stx_dio_mem_align == 0) {
-		printf("direct I/O is not supported for %s\n", path);
-		exit(2);
-	}
-	printf("DIO buffer alignment: %d\n", stats.stx_dio_mem_align);
-	printf("DIO offset alignement: %d\n", stats.stx_dio_offset_align);
-
-	char *buf = (char *) aligned_alloc(stats.stx_dio_mem_align, BSIZE);
-
-	intptr_t bufptr_int = (intptr_t) buf;
-	printf("buffer address: 0x%lx\n", bufptr_int);
-
-	// Verify direct I/O requirements:
-	// buffer size must be mutliple of block size
-	assert(BSIZE % block_size == 0);
-	// buffer must be aligned at the block size
-	assert((bufptr_int & (block_size - 1)) == 0);
 
 	struct Header header;
 	bread(fd, buf);
 	if (parse_header(buf, &header) == -1) {
 		printf("magic mismatch, preparing a new log device\n");
 
-		unsigned long long device_bytes;
-		if (ioctl(fd, BLKGETSIZE64, &device_bytes) == -1)
-		{
-			perror("failed to get the size of the log device");
-			exit(1);
+		int blocks;
+		if (S_ISBLK(sb.st_mode)) {
+			unsigned long long device_bytes;
+			if (ioctl(fd, BLKGETSIZE64, &device_bytes) == -1)
+			{
+				perror("failed to get the size of the log device");
+				exit(1);
+			}
+			printf("device size: %llu bytes\n", device_bytes);
+			blocks = device_bytes / BSIZE;
+		} else {
+			blocks = NEW_FILE_BLOCKS;
 		}
-		printf("device size: %llu bytes\n", device_bytes);
-		uint64_t blocks = device_bytes / BSIZE;
 
 		// FIXME this assumes that the block size does not change
 		// The size can be recorded in bytes but this does not
@@ -557,6 +572,7 @@ void bread(int fd, char *buf)
 		perror("bread");
 		exit(1);
 	}
+	printf("%ld bytes read\n", bytes_read);
 	// This generally shouldn't happen, unless the block device is too small or
 	// the read was interrupted by a signal.
 	assert(bytes_read == BSIZE);

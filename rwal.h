@@ -148,6 +148,10 @@ struct Log {
 // discovery. Opening log in append mode minimizes the amount of data that
 // needs to be read to discover the tail by starting at eoffset and discarding
 // the record data.
+// In a real system it would make sense to be
+// defensive and require to request initialization
+// of new log device explicitly.
+
 // Open the log for initial replay of record data.
 struct Log lopen_read(char *path);
 // Open the log directly for appending.

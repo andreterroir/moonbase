@@ -11,7 +11,11 @@ DEPS := $(OBJECTS:.o=.d)
 main: main.o rwal.o
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
+# Can this be a generic test rule?
 rwal_test: rwal_test.o rwal.o unity/unity.o
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
+
+system_test: system_test.o rwal.o unity/unity.o
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 $(OBJECTS): %.o: %.c .build-config
@@ -36,8 +40,9 @@ FORCE:
 
 -include $(DEPS)
 
-test: rwal_test
+test: rwal_test system_test
 	./rwal_test
+	./system_test
 
 blockdev:
 	dd if=/dev/zero of=$@ bs=1024 count=1024
