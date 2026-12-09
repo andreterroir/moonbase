@@ -181,6 +181,8 @@ struct Log lopen(char *path)
 
 		printf("written the log device header block\n");
 	}
+	assert(header.ioffset % BSIZE == 0);
+	assert(header.soffset % BSIZE == 0);
 	struct Log log = { header, fd, buf };
 	assert_offset(log.fd, BSIZE);
 	return log;
