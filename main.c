@@ -58,10 +58,7 @@ int main(int argc, char *argv[])
 	lsn = read_records_from(&log, lsn, record_offset);
 	printf("roffset: %ld, eoffset: %ld\n", log.roffset, log.header.eoffset);
 
-	// Simulate a crash after a successfully completed append but without
-	// flushing the log header.
-	lfsync(log);
-	// lclose(log);
+	lclose(log);
 }
 
 int read_records_from(struct Log *log, int lsn, uint64_t offset)

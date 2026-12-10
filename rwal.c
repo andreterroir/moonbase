@@ -69,7 +69,8 @@ struct Log lopen_append(char *path)
 		bseek(log.fd, log.header.eoffset);
 	}
 	bread(log.fd, log.buf);
-	assert_offset(log.fd, log.header.eoffset + BSIZE);
+	// file offset at the block following eoffset
+	assert_offset(log.fd, (log.header.eoffset / BSIZE + 1) * BSIZE);
 	log.roffset = log.header.eoffset;
 
 	// discover the actual log tail
