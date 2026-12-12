@@ -112,10 +112,13 @@ struct Log lopen_append(char *path)
 
 struct Log lopen(char *path)
 {
-	int fd = open(path, O_CREAT | O_RDWR | O_DIRECT);
+	mode_t mode = 0640; // user can write & read, group can read
+	int fd = open(path, O_CREAT | O_RDWR | O_DIRECT, mode);
 	if (fd == -1)
 	{
-		perror("open failed");
+		char msg[128];
+		sprintf(msg, "open of %s failed", path);
+		perror(msg);
 		exit(1);
 	}
 

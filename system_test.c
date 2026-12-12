@@ -10,7 +10,7 @@
 void setUp() {}
 void tearDown() {}
 
-void _open_read_initializes()
+void _initialize_read_reopen_append()
 {
 	// TODO whats the replacement for the deprecated function?
 	char *path = tmpnam(NULL);
@@ -19,14 +19,22 @@ void _open_read_initializes()
 	TEST_ASSERT_TRUE(lempty(log));
 	lclose(log);
 
+	log = lopen_append(path);
+	TEST_ASSERT_TRUE(lempty(log));
+	lclose(log);
+
 	unlink(path);
 }
 
-void _open_append_initializes()
+void _initialize_append_reopen_read()
 {
 	char *path = tmpnam(NULL);
 
 	struct Log log = lopen_read(path);
+	TEST_ASSERT_TRUE(lempty(log));
+	lclose(log);
+
+	log = lopen_read(path);
 	TEST_ASSERT_TRUE(lempty(log));
 	lclose(log);
 
@@ -39,10 +47,8 @@ int main()
 
 	// TODO run tests with a file and a block device
 
-	RUN_TEST(_open_read_initializes);
-	RUN_TEST(_open_append_initializes);
-	// RUN_TEST(_open_read_preserves_empty);
-	// RUN_TEST(_open_append_preserves_empty);
+	RUN_TEST(_initialize_read_reopen_append);
+	RUN_TEST(_initialize_append_reopen_read);
 
 	return UNITY_END();
 }
