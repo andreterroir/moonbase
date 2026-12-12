@@ -17,10 +17,14 @@ void _initialize_read_reopen_append()
 
 	struct Log log = lopen_read(path);
 	TEST_ASSERT_TRUE(lempty(log));
+	struct RecordHeader rheader;
+	TEST_ASSERT_EQUAL(-1, lread_record(&log, &rheader, NULL));
 	lclose(log);
 
 	log = lopen_append(path);
 	TEST_ASSERT_TRUE(lempty(log));
+	lrewind(&log, log.header.soffset);
+	TEST_ASSERT_EQUAL(-1, lread_record(&log, &rheader, NULL));
 	lclose(log);
 
 	unlink(path);
@@ -32,10 +36,14 @@ void _initialize_append_reopen_read()
 
 	struct Log log = lopen_read(path);
 	TEST_ASSERT_TRUE(lempty(log));
+	lrewind(&log, log.header.soffset);
+	struct RecordHeader rheader;
+	TEST_ASSERT_EQUAL(-1, lread_record(&log, &rheader, NULL));
 	lclose(log);
 
 	log = lopen_read(path);
 	TEST_ASSERT_TRUE(lempty(log));
+	TEST_ASSERT_EQUAL(-1, lread_record(&log, &rheader, NULL));
 	lclose(log);
 
 	unlink(path);
