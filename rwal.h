@@ -179,6 +179,8 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf);
 void ltruncate(struct Log *log, uint64_t offset);
 // Fsync the log and free the resources.
 void lclose(struct Log log);
+// true if the file has no data
+bool lempty(struct Log log);
 
 // CRC routines for caller verification of large payloads.
 #define CRC32C_INIT 0xffffffffu

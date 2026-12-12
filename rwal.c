@@ -648,3 +648,7 @@ void assert_offset(int fd, off_t expected)
 	off_t offset = lseek(fd, 0, SEEK_CUR);
 	assert(offset == expected);
 }
+
+bool lempty(struct Log log) {
+	return log.header.eoffset == log.header.soffset;
+}

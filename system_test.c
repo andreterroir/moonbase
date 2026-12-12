@@ -16,6 +16,7 @@ void _open_read_initializes()
 	char *path = tmpnam(NULL);
 
 	struct Log log = lopen_read(path);
+	TEST_ASSERT_TRUE(lempty(log));
 	lclose(log);
 
 	unlink(path);
@@ -26,6 +27,7 @@ void _open_append_initializes()
 	char *path = tmpnam(NULL);
 
 	struct Log log = lopen_read(path);
+	TEST_ASSERT_TRUE(lempty(log));
 	lclose(log);
 
 	unlink(path);
