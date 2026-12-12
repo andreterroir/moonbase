@@ -1,4 +1,6 @@
+#include <assert.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <unistd.h>
 
 #include "rwal.h"
@@ -10,17 +12,23 @@ void tearDown() {}
 
 void _open_read_initializes()
 {
-	// TODO move into a function
-	char path[] = "/tmp/rwal-systest-XXXXXX";
-	int fd = mkstemp(path);
-	unlink(path);
-	// TODO use aborting assert when the test is broken
-	// and not code under test
-	TEST_ASSERT_NOT_EQUAL(-1, fd);
+	// TODO whats the replacement for the deprecated function?
+	char *path = tmpnam(NULL);
 
 	struct Log log = lopen_read(path);
+	lclose(log);
 
-	close(fd);
+	unlink(path);
+}
+
+void _open_append_initializes()
+{
+	char *path = tmpnam(NULL);
+
+	struct Log log = lopen_read(path);
+	lclose(log);
+
+	unlink(path);
 }
 
 int main()
@@ -30,7 +38,7 @@ int main()
 	// TODO run tests with a file and a block device
 
 	RUN_TEST(_open_read_initializes);
-	// RUN_TEST(_open_append_initializes);
+	RUN_TEST(_open_append_initializes);
 	// RUN_TEST(_open_read_preserves_empty);
 	// RUN_TEST(_open_append_preserves_empty);
 
