@@ -158,6 +158,10 @@ struct Log lopen(char *path)
 		fallocate(fd, 0, 0, NEW_FILE_BLOCKS * BSIZE);
 		buf = (char *) aligned_alloc(BSIZE, BSIZE);
 	}
+	if (buf == NULL) {
+		perror("failed to allocate the log buffer");
+		exit(1);
+	}
 
 	struct Header header;
 	bread(fd, buf);
