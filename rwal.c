@@ -116,9 +116,8 @@ struct Log lopen(char *path)
 	int fd = open(path, O_CREAT | O_RDWR | O_DIRECT, mode);
 	if (fd == -1)
 	{
-		char msg[128];
-		sprintf(msg, "open of %s failed", path);
-		perror(msg);
+		fprintf(stderr, "failed to open log file: %s\n", path);
+		perror("open");
 		exit(1);
 	}
 
