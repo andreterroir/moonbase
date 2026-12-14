@@ -14,7 +14,7 @@ void tearDown() {}
 char test_dir[] = "/tmp/rwal-systest-XXXXXX";
 
 char *test_file(const char *test_name);
-void cleanup(const char *log_file);
+void cleanup(char *log_file);
 
 void _initialize_read_reopen_append()
 {
@@ -66,7 +66,10 @@ int main()
 	RUN_TEST(_initialize_read_reopen_append);
 	RUN_TEST(_initialize_append_reopen_read);
 
-	assert(rmdir(test_dir) == 0);
+	if (rmdir(test_dir) == -1) {
+		perror("rmdir(test_dir)");
+		assert(false);
+	}
 	return UNITY_END();
 }
 
@@ -81,7 +84,7 @@ char *test_file(const char *test_name)
 	return path;
 }
 
-void cleanup(const char *log_file)
+void cleanup(char *log_file)
 {
 	unlink(log_file);
 	free(log_file);
