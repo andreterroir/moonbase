@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := main
 
 CC ?= cc
-CFLAGS ?= -Wall -march=native
+CFLAGS ?= -Wall -std=gnu23 -march=native
 
 OBJECTS := main.o rwal.o rwal_test.o unity/unity.o
 DEPS := $(OBJECTS:.o=.d)
