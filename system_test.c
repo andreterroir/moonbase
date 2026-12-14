@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 #include <unistd.h>
 
 #include "rwal.h"
@@ -10,53 +11,78 @@
 void setUp() {}
 void tearDown() {}
 
+char test_dir[] = "/tmp/rwal-systest-XXXXXX";
+
+char *test_file(const char *test_name);
+void cleanup(const char *log_file);
+
 void _initialize_read_reopen_append()
 {
-	// TODO whats the replacement for the deprecated function?
-	char *path = tmpnam(NULL);
-
-	struct Log log = lopen_read(path);
+	char *log_file = test_file(__func__);
+	struct Log log = lopen_read(log_file);
 	TEST_ASSERT_TRUE(lempty(log));
 	struct RecordHeader rheader;
 	TEST_ASSERT_EQUAL(-1, lread_record(&log, &rheader, NULL));
 	lclose(log);
 
-	log = lopen_append(path);
+	log = lopen_append(log_file);
 	TEST_ASSERT_TRUE(lempty(log));
 	lrewind(&log, log.header.soffset);
 	TEST_ASSERT_EQUAL(-1, lread_record(&log, &rheader, NULL));
 	lclose(log);
 
-	unlink(path);
+	cleanup(log_file);
 }
 
 void _initialize_append_reopen_read()
 {
-	char *path = tmpnam(NULL);
+	char *log_file = test_file(__func__);
 
-	struct Log log = lopen_read(path);
+	struct Log log = lopen_read(log_file);
 	TEST_ASSERT_TRUE(lempty(log));
 	lrewind(&log, log.header.soffset);
 	struct RecordHeader rheader;
 	TEST_ASSERT_EQUAL(-1, lread_record(&log, &rheader, NULL));
 	lclose(log);
 
-	log = lopen_read(path);
+	log = lopen_read(log_file);
 	TEST_ASSERT_TRUE(lempty(log));
 	TEST_ASSERT_EQUAL(-1, lread_record(&log, &rheader, NULL));
 	lclose(log);
 
-	unlink(path);
+	cleanup(log_file);
 }
 
 int main()
 {
 	UNITY_BEGIN();
+	if (mkdtemp(test_dir) == NULL) {
+		perror("mkdtemp");
+		exit(1);
+	}
 
 	// TODO run tests with a file and a block device
 
 	RUN_TEST(_initialize_read_reopen_append);
 	RUN_TEST(_initialize_append_reopen_read);
 
+	assert(rmdir(test_dir) == 0);
 	return UNITY_END();
+}
+
+char *test_file(const char *test_name)
+{
+	size_t test_len = strlen(test_name);
+	// '\0' is included into sizeof twice
+	size_t path_len = sizeof(test_dir) + test_len + sizeof("/.wal") - 1;
+	char *path = malloc(path_len);
+	sprintf(path, "%s/%s.wal", test_dir, test_name);
+	assert(strlen(path) + 1 == path_len);
+	return path;
+}
+
+void cleanup(const char *log_file)
+{
+	unlink(log_file);
+	free(log_file);
 }
