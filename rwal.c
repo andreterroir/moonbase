@@ -147,7 +147,10 @@ struct Log lopen(char *path)
 		printf("DIO buffer alignment: %d\n", stats.stx_dio_mem_align);
 		printf("DIO offset alignement: %d\n", stats.stx_dio_offset_align);
 
-		buf = (char *) aligned_alloc(stats.stx_dio_mem_align, BSIZE);
+		size_t align = stats.stx_dio_mem_align;
+		if (align < (size_t) block_size)
+			align = block_size;
+		buf = (char *) aligned_alloc(align, BSIZE);
 		intptr_t bufptr_int = (intptr_t) buf;
 		printf("buffer address: 0x%lx\n", bufptr_int);
 
