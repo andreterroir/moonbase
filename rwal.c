@@ -136,7 +136,7 @@ struct Log lopen(char *path)
 		printf("logical block size: %d\n", block_size);
 
 		struct statx stats;
-		if (statx(0, path, 0, STATX_DIOALIGN, &stats) == -1) {
+		if (statx(AT_FDCWD, path, 0, STATX_DIOALIGN, &stats) == -1) {
 			perror("failed to get O_DIRECT alignment requirements");
 			exit(1);
 		}
