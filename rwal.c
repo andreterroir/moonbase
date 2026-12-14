@@ -1,8 +1,8 @@
 #define _GNU_SOURCE // O_DIRECT - has to be defined before includes
 
-#include <assert.h>
 #include <fcntl.h> // open
 #include <linux/fs.h> // BLKPBSZGET
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -13,6 +13,7 @@
 #include <sys/stat.h> // statx
 #include <unistd.h> // read
 
+#include "assertf.h"
 #include "crc32c.h"
 #include "rwal.h"
 #include "rwal_internal.h"
@@ -98,7 +99,8 @@ struct Log lopen_append(char *path)
 				break; // invalid payload CRC
 			}
 		} else
-			assert(false); // unreachable
+			ASSERTF(false, "unexpected lread_record result %d at offset %" PRId64,
+					read_result, log.roffset);
 	}
 	log.header.eoffset = log.roffset;
 
@@ -151,9 +153,11 @@ struct Log lopen(char *path)
 
 		// Verify direct I/O requirements:
 		// buffer size must be mutliple of block size
-		assert(BSIZE % block_size == 0);
+		ASSERTF(BSIZE % block_size == 0,
+				"BSIZE %d is not a multiple of block size %d", BSIZE, block_size);
 		// buffer must be aligned at the block size
-		assert((bufptr_int & (block_size - 1)) == 0);
+		ASSERTF((bufptr_int & (block_size - 1)) == 0,
+				"buffer %p is not aligned to block size %d", (void *) buf, block_size);
 	} else {
 		fallocate(fd, 0, 0, NEW_FILE_BLOCKS * BSIZE);
 		buf = (char *) aligned_alloc(BSIZE, BSIZE);
@@ -189,9 +193,12 @@ struct Log lopen(char *path)
 		// not a multiple of the block size anymore).
 		initialize_header(buf, blocks);
 		parse_header(buf, &header);
-		assert(header.ioffset == BSIZE
+		ASSERTF(header.ioffset == BSIZE
 				&& header.soffset == BSIZE
-				&& header.eoffset == BSIZE);
+				&& header.eoffset == BSIZE,
+				"new header offsets: ioffset %" PRIu64 ", soffset %" PRIu64
+				", eoffset %" PRIu64 ", expected %d",
+				header.ioffset, header.soffset, header.eoffset, BSIZE);
 
 		bseek(fd, 0);
 		assert_offset(fd, 0);
@@ -203,8 +210,10 @@ struct Log lopen(char *path)
 
 		printf("written the log device header block\n");
 	}
-	assert(header.ioffset % BSIZE == 0);
-	assert(header.soffset % BSIZE == 0);
+	ASSERTF(header.ioffset % BSIZE == 0, "ioffset %" PRIu64 ", BSIZE %d",
+			header.ioffset, BSIZE);
+	ASSERTF(header.soffset % BSIZE == 0, "soffset %" PRIu64 ", BSIZE %d",
+			header.soffset, BSIZE);
 	struct Log log = { header, fd, buf };
 	assert_offset(log.fd, BSIZE);
 	return log;
@@ -222,7 +231,7 @@ void encode_rheader(char *buf, uint32_t iseq, uint32_t irnd, const char *bytes, 
 
 void lappend_record(struct Log *log, char *payload, int count)
 {
-	assert(count > 0);
+	ASSERTF(count > 0, "record payload length %d", count);
 	char hbuf[RHEADER_SIZE];
 	encode_rheader(hbuf, log->header.iseq, log->header.irnd, payload, count);
 	lappend(log, hbuf, RHEADER_SIZE);
@@ -232,7 +241,7 @@ void lappend_record(struct Log *log, char *payload, int count)
 // TODO enforce discovery of the log tail, before allowing the first append.
 void lappend(struct Log *log, char *data, int count)
 {
-	assert(count > 0);
+	ASSERTF(count > 0, "append length %d", count);
 	if (log->roffset != -1) {
 		if (log->roffset > log->header.eoffset) {
 			printf("advancing log tail from %ld to discovered %ld\n",
@@ -292,9 +301,11 @@ void lread(struct Log *log, char *buf, int count)
 	while (count > 0) {
 		int buf_offset = log->roffset % BSIZE;
 		int buf_bytes = BSIZE - buf_offset;
-		assert(buf_offset + buf_bytes == BSIZE);
+		ASSERTF(buf_offset + buf_bytes == BSIZE,
+				"buffer offset %d + bytes %d != %d", buf_offset, buf_bytes, BSIZE);
 		int to_read = count < buf_bytes ? count : buf_bytes;
-		assert(buf_offset + to_read <= BSIZE);
+		ASSERTF(buf_offset + to_read <= BSIZE,
+				"buffer offset %d + read %d exceeds %d", buf_offset, to_read, BSIZE);
 		memcpy(buf, log->buf + buf_offset, to_read);
 		log->roffset += to_read;
 		count -= to_read;
@@ -305,7 +316,8 @@ void lread(struct Log *log, char *buf, int count)
 			bread(log->fd, log->buf);
 		}
 	}
-	assert(count == 0);
+	ASSERTF(count == 0, "%d bytes left unread at offset %" PRId64,
+			count, log->roffset);
 }
 
 void parse_rheader(const char *buf, struct RecordHeader *header)
@@ -316,7 +328,8 @@ void parse_rheader(const char *buf, struct RecordHeader *header)
 	bp = readu32le(bp, &header->plen);
 	bp = readu32le(bp, &header->hcrc);
 	bp = readu32le(bp, &header->pcrc);
-	assert(bp - buf == RHEADER_SIZE);
+	ASSERTF(bp - buf == RHEADER_SIZE, "parsed %td record header bytes, expected %zu",
+			bp - buf, RHEADER_SIZE);
 }
 
 // When no valid record is read (the return value is -1), the buffer is
@@ -325,7 +338,8 @@ void parse_rheader(const char *buf, struct RecordHeader *header)
 // TODO update eoffset on invalid read
 int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 {
-	assert(log->roffset != -1); // log must be set to read mode via lrewind
+	ASSERTF(log->roffset != -1, "log must be set to read mode via lrewind "
+			"(eoffset %" PRIu64 ")", log->header.eoffset);
 	int64_t record_offset = log->roffset;
 	char header_buf[RHEADER_SIZE];
 	lread(log, header_buf, RHEADER_SIZE);
@@ -337,8 +351,10 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 		lrewind(log, log->roffset - RHEADER_SIZE);
 		return -1;
 	}
-	assert(rheader->irnd != 0);
-	assert(rheader->plen != 0);
+	ASSERTF(rheader->irnd != 0, "record at %" PRId64 ": iseq %" PRIu32
+			", plen %" PRIu32, record_offset, rheader->iseq, rheader->plen);
+	ASSERTF(rheader->plen != 0, "record at %" PRId64 ": iseq %" PRIu32
+			", irnd 0x%08" PRIX32, record_offset, rheader->iseq, rheader->irnd);
 
 	if (log->header.iseq != rheader->iseq
 			|| log->header.irnd != rheader->irnd) {
@@ -374,11 +390,16 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 void lclose(struct Log log)
 {
 	// TODO the assertions must conssider circular offsets
-	assert(log.header.ioffset >= BSIZE
-			&& log.header.ioffset % BSIZE == 0);
-	assert(log.header.soffset >= log.header.ioffset
-			&& log.header.soffset % BSIZE == 0);
-	assert(log.header.eoffset >= log.header.soffset);
+	ASSERTF(log.header.ioffset >= BSIZE
+			&& log.header.ioffset % BSIZE == 0,
+			"ioffset %" PRIu64 ", BSIZE %d", log.header.ioffset, BSIZE);
+	ASSERTF(log.header.soffset >= log.header.ioffset
+			&& log.header.soffset % BSIZE == 0,
+			"soffset %" PRIu64 ", ioffset %" PRIu64 ", BSIZE %d",
+			log.header.soffset, log.header.ioffset, BSIZE);
+	ASSERTF(log.header.eoffset >= log.header.soffset,
+			"eoffset %" PRIu64 ", soffset %" PRIu64,
+			log.header.eoffset, log.header.soffset);
 
 	// flush the current block if started
 	if (log.header.eoffset % BSIZE != 0) {
@@ -434,18 +455,23 @@ int parse_header(const char *buf, struct Header *header)
 		exit(1);
 	}
 	// TODO the assertions must conssider circular offsets
-	assert(header->irnd != 0);
-	assert(header->blocks > 0);
-	assert(header->ioffset >= BSIZE);
-	assert(header->soffset >= header->ioffset);
-	assert(header->eoffset >= header->soffset);
+	ASSERTF(header->irnd != 0, "header iseq %" PRIu32, header->iseq);
+	ASSERTF(header->blocks > 0, "header blocks %" PRIu64, header->blocks);
+	ASSERTF(header->ioffset >= BSIZE, "header ioffset %" PRIu64 ", BSIZE %d",
+			header->ioffset, BSIZE);
+	ASSERTF(header->soffset >= header->ioffset,
+			"header soffset %" PRIu64 ", ioffset %" PRIu64,
+			header->soffset, header->ioffset);
+	ASSERTF(header->eoffset >= header->soffset,
+			"header eoffset %" PRIu64 ", soffset %" PRIu64,
+			header->eoffset, header->soffset);
 
 	return 0;
 }
 
 uint64_t readle(const char *buf, int count)
 {
-	assert(count <= sizeof(uint64_t));
+	ASSERTF(count <= sizeof(uint64_t), "read width %d", count);
 	uint64_t res = 0;
 	for (int i = 0; i < count; i++) {
 		res |= (uint64_t) (unsigned char)buf[i] << i * 8;
@@ -467,7 +493,7 @@ const char* readu64le(const char *buf, uint64_t *i)
 
 uint32_t crc32c(const char *buf, int count)
 {
-	assert(count > 0);
+	ASSERTF(count > 0, "CRC length %d", count);
 	return crc32c_fin(crc32c_ext(CRC32C_INIT, buf, count));
 }
 
@@ -508,7 +534,8 @@ uint32_t crc32c_ext(uint32_t crc, const char *buf, int count)
 		crc = crc32c8(crc, *(uint8_t *)ptr++);
 	}
 
-	assert(ptr == eptr);
+	ASSERTF(ptr == eptr, "CRC consumed %td of %d bytes",
+			ptr - (const unsigned char *) buf, count);
 
 	return crc;
 }
@@ -539,7 +566,7 @@ void initialize_header(char *buf, uint64_t device_blocks)
 
 char* writele(char *buf, uint64_t val, int count)
 {
-	assert(count <= sizeof(uint64_t));
+	ASSERTF(count <= sizeof(uint64_t), "write width %d", count);
 	for (int i = 0; i < count; i++) {
 		buf[i] = (char) (val >> i * 8);
 	}
@@ -582,7 +609,8 @@ void bread(int fd, char *buf)
 	printf("%ld bytes read\n", bytes_read);
 	// This generally shouldn't happen, unless the block device is too small or
 	// the read was interrupted by a signal.
-	assert(bytes_read == BSIZE);
+	CHECKF(bytes_read == BSIZE, "short read on fd %d: %zd of %d bytes",
+			fd, bytes_read, BSIZE);
 }
 
 // Write one block of data from buf (BSIZE bytes) to fd. The buffer size is
@@ -596,7 +624,8 @@ void bwrite(int fd, char *buf)
 		perror("bwrite");
 		exit(1);
 	}
-	assert(bytes_written == BSIZE);
+	CHECKF(bytes_written == BSIZE, "short write on fd %d: %zd of %d bytes",
+			fd, bytes_written, BSIZE);
 }
 
 // Seek over to the start of the current block.
@@ -611,7 +640,9 @@ void bseek(int fd, off_t offset)
 		perror("bseek");
 		exit(1);
 	}
-	assert(new_offset == block_offset);
+	ASSERTF(new_offset == block_offset,
+			"fd %d seeked to %jd instead of %jd (requested %jd)", fd,
+			(intmax_t) new_offset, (intmax_t) block_offset, (intmax_t) offset);
 }
 
 // Append count bytes to fd at offset. The buffer is assumed to already contain
@@ -624,10 +655,12 @@ void append(int fd, char *buf, uint64_t *offset, char *bytes, int count)
 		// fill the rest of the buffer
 		ssize_t buf_offset = *offset % BSIZE;
 		ssize_t buf_free = BSIZE - buf_offset;
-		assert(buf_offset + buf_free == BSIZE);
+		ASSERTF(buf_offset + buf_free == BSIZE,
+				"buffer offset %zd + free %zd != %d", buf_offset, buf_free, BSIZE);
 		// up to buf_free bytes
 		ssize_t to_copy = count < buf_free ? count: buf_free;
-		assert(buf_offset + to_copy <= BSIZE);
+		ASSERTF(buf_offset + to_copy <= BSIZE,
+				"buffer offset %zd + copy %zd exceeds %d", buf_offset, to_copy, BSIZE);
 		// The record payload is copied to the buffer first, which
 		// ensures the alignment requirements are specified, but is
 		// extra work. If this matters - e.g. object storage where
@@ -646,13 +679,15 @@ void append(int fd, char *buf, uint64_t *offset, char *bytes, int count)
 		count -= to_copy;
 		bytes += to_copy;
 	}
-	assert(count == 0);
+	ASSERTF(count == 0, "%d bytes left unappended at offset %" PRIu64,
+			count, *offset);
 }
 
 void assert_offset(int fd, off_t expected)
 {
 	off_t offset = lseek(fd, 0, SEEK_CUR);
-	assert(offset == expected);
+	ASSERTF(offset == expected, "fd %d is at offset %jd, expected %jd",
+			fd, (intmax_t) offset, (intmax_t) expected);
 }
 
 bool lempty(struct Log log) {

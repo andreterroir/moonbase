@@ -1,9 +1,9 @@
-#include <assert.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
+#include "assertf.h"
 #include "rwal.h"
 #include "unity/unity.h"
 
@@ -68,7 +68,7 @@ int main()
 
 	if (rmdir(test_dir) == -1) {
 		perror("rmdir(test_dir)");
-		assert(false);
+		ASSERTF(false, "failed to remove test directory %s", test_dir);
 	}
 	return UNITY_END();
 }
@@ -80,7 +80,8 @@ char *test_file(const char *test_name)
 	size_t path_len = sizeof(test_dir) + test_len + sizeof("/.wal") - 1;
 	char *path = malloc(path_len);
 	sprintf(path, "%s/%s.wal", test_dir, test_name);
-	assert(strlen(path) + 1 == path_len);
+	ASSERTF(strlen(path) + 1 == path_len, "test path %s is %zu bytes, expected %zu",
+			path, strlen(path) + 1, path_len);
 	return path;
 }
 

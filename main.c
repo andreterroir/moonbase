@@ -1,8 +1,8 @@
-#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
 
+#include "assertf.h"
 #include "rwal.h"
 #include "rwal_internal.h"
 
@@ -41,7 +41,8 @@ int main(int argc, char *argv[])
 	const int plen = sizeof(record1);
 	lappend_record(&log, record1, sizeof(record1));
 	char record2[] = { 0xca, 0xfe, 0xba, 0xbe };
-	assert(sizeof(record2) == plen);
+	ASSERTF(sizeof(record2) == plen, "record2 length %zu, record1 length %d",
+			sizeof(record2), plen);
 	lappend_record(&log, record2, sizeof(record2));
 	lfsync(log);
 

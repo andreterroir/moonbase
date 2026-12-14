@@ -1,8 +1,8 @@
-#include <assert.h>
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "assertf.h"
 #include "rwal.h"
 #include "rwal_internal.h"
 #include "unity/unity.h"
@@ -287,7 +287,8 @@ void _append_within_first_block()
 	int plen = 69;
 	int rcount = 5;
 	int data_size = rcount * (RHEADER_SIZE + plen);
-	assert(data_size < BSIZE);
+	ASSERTF(data_size < BSIZE, "test data %d bytes must fit in a block of %d",
+			data_size, BSIZE);
 	for (int i = 0; i < rcount; i++) {
 		char payload[plen];
 		memset(payload, 0xF0 + i, sizeof payload);
@@ -344,8 +345,11 @@ void _append_split_header()
 	}
 	int existing_bytes = (RHEADER_SIZE + plen) * rcount;
 	// the header of the next appended record is split across blocks
-	assert(existing_bytes < BSIZE);
-	assert(existing_bytes + RHEADER_SIZE > BSIZE);
+	ASSERTF(existing_bytes < BSIZE, "existing records %d bytes, block %d",
+			existing_bytes, BSIZE);
+	ASSERTF(existing_bytes + RHEADER_SIZE > BSIZE,
+			"next header must straddle the block: existing %d + header %zu <= %d",
+			existing_bytes, RHEADER_SIZE, BSIZE);
 	TEST_ASSERT_EQUAL(existing_bytes, pos);
 	TEST_ASSERT_EQUAL(BSIZE, pwrite(fd, block, sizeof block, BSIZE));
 
@@ -428,8 +432,10 @@ void _append_split_payload()
 	int rcount = 8;
 	int data_size = rcount * (RHEADER_SIZE + plen);
 	// payload is split across blocks
-	assert(data_size - plen < BSIZE);
-	assert(data_size > BSIZE);
+	ASSERTF(data_size - plen < BSIZE, "data %d bytes minus last payload %d "
+			"must fit in a block of %d", data_size, plen, BSIZE);
+	ASSERTF(data_size > BSIZE, "data %d bytes must exceed a block of %d",
+			data_size, BSIZE);
 	for (int i = 0; i < rcount; i++) {
 		char payload[plen];
 		memset(payload, 0xE0 + i, sizeof payload);
@@ -484,7 +490,8 @@ void _append_multiblock_payload()
 	int plen = 8800; // more than two blocks
 	int rcount = 3;
 	int data_size = rcount * (RHEADER_SIZE + plen);
-	assert(data_size < BSIZE * nblocks);
+	ASSERTF(data_size < BSIZE * nblocks, "test data %d bytes exceeds %d blocks",
+			data_size, nblocks);
 	for (int i = 0; i < rcount; i++) {
 		char payload[plen];
 		memset(payload, 0xC0 + i, sizeof payload);
