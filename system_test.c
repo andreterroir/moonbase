@@ -38,7 +38,7 @@ void _initialize_append_reopen_read()
 {
 	char *log_file = test_file(__func__);
 
-	struct Log log = lopen_read(log_file);
+	struct Log log = lopen_append(log_file);
 	TEST_ASSERT_TRUE(lempty(log));
 	lrewind(&log, log.header.soffset);
 	struct RecordHeader rheader;
