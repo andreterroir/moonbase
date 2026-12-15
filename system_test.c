@@ -48,6 +48,7 @@ void _initialize_append_reopen_read()
 
 	log = lopen_read(log_file);
 	TEST_ASSERT_EQUAL(-1, lread_record(&log, &rheader, NULL));
+	TEST_ASSERT_TRUE(lempty(log));
 	lclose(log);
 
 	cleanup(log_file);
