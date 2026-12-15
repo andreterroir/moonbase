@@ -135,6 +135,7 @@ struct Log {
 	char *buf;
 	// -1 when the log is not in a read mode
 	int64_t roffset;
+	bool recovered;
 };
 
 // Open an existing or initialize a new log. Once opened, the log data is

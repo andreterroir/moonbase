@@ -19,6 +19,7 @@ void cleanup(char *log_file);
 void _initialize_read_reopen_append()
 {
 	char *log_file = test_file(__func__);
+
 	struct Log log = lopen_read(log_file);
 	TEST_ASSERT_TRUE(lempty(log));
 	struct RecordHeader rheader;
@@ -46,7 +47,6 @@ void _initialize_append_reopen_read()
 	lclose(log);
 
 	log = lopen_read(log_file);
-	TEST_ASSERT_TRUE(lempty(log));
 	TEST_ASSERT_EQUAL(-1, lread_record(&log, &rheader, NULL));
 	lclose(log);
 

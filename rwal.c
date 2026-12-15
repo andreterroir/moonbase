@@ -82,6 +82,7 @@ struct Log lopen_append(char *path)
 		if (read_result == 0)
 			continue; // skip over a valid record
 		else if (read_result == -1)
+			// the log is already rewound in lread_record
 			break; // the first invalid records marks the tail of the log
 		else if (read_result == -2) {
 			// the offset to rewind to if payload CRC verification fails
@@ -96,6 +97,7 @@ struct Log lopen_append(char *path)
 			crc = crc32c_fin(crc);
 			if (crc != rheader.pcrc) {
 				lrewind(&log, rewind_offset);
+				log.recovered = true;
 				break; // invalid payload CRC
 			}
 		} else
@@ -172,7 +174,8 @@ struct Log lopen(char *path)
 
 	struct Header header;
 	bread(fd, buf);
-	if (parse_header(buf, &header) == -1) {
+	bool new_log = parse_header(buf, &header) == -1;
+	if (new_log) {
 		printf("magic mismatch, preparing a new log device\n");
 
 		int blocks;
@@ -217,7 +220,9 @@ struct Log lopen(char *path)
 			header.ioffset, BSIZE);
 	ASSERTF(header.soffset % BSIZE == 0, "soffset %" PRIu64 ", BSIZE %d",
 			header.soffset, BSIZE);
-	struct Log log = { header, fd, buf };
+	// read mode inactive and recovery flag unset, unless the log is newly
+	// initialized
+	struct Log log = { header, fd, buf, -1, new_log };
 	assert_offset(log.fd, BSIZE);
 	return log;
 }
@@ -352,6 +357,7 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 		printf("record header CRC mismatch at %ld: recorded 0x%02X, "
 				"computed 0x%02X\n", record_offset, rheader->hcrc, crc);
 		lrewind(log, log->roffset - RHEADER_SIZE);
+		log->recovered = true;
 		return -1;
 	}
 	ASSERTF(rheader->irnd != 0, "record at %" PRId64 ": iseq %" PRIu32
@@ -368,6 +374,7 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 				log->header.iseq, log->header.irnd,
 				rheader->iseq, rheader->irnd);
 		lrewind(log, log->roffset - RHEADER_SIZE);
+		log->recovered = true;
 		return -1;
 	}
 
@@ -384,6 +391,7 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 				"computed 0x%02X\n",
 				record_offset, rheader->pcrc, pcrc);
 		lrewind(log, log->roffset - RHEADER_SIZE - rheader->plen);
+		log->recovered = true;
 		return -1;
 	}
 
@@ -694,5 +702,6 @@ void assert_offset(int fd, off_t expected)
 }
 
 bool lempty(struct Log log) {
+	ASSERTF(log.recovered, "log must be recovered before checking if empty");
 	return log.header.eoffset == log.header.soffset;
 }
