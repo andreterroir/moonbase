@@ -97,6 +97,7 @@ struct Log lopen_append(char *path)
 			crc = crc32c_fin(crc);
 			if (crc != rheader.pcrc) {
 				lrewind(&log, rewind_offset);
+				log.header.eoffset = log.roffset;
 				log.recovered = true;
 				break; // invalid payload CRC
 			}
@@ -104,7 +105,6 @@ struct Log lopen_append(char *path)
 			ASSERTF(false, "unexpected lread_record result %d at offset %" PRId64,
 					read_result, log.roffset);
 	}
-	log.header.eoffset = log.roffset;
 
 	// leave read mode
 	log.roffset = -1;
@@ -357,6 +357,7 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 		printf("record header CRC mismatch at %ld: recorded 0x%02X, "
 				"computed 0x%02X\n", record_offset, rheader->hcrc, crc);
 		lrewind(log, log->roffset - RHEADER_SIZE);
+		log->header.eoffset = log->roffset;
 		log->recovered = true;
 		return -1;
 	}
@@ -374,6 +375,7 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 				log->header.iseq, log->header.irnd,
 				rheader->iseq, rheader->irnd);
 		lrewind(log, log->roffset - RHEADER_SIZE);
+		log->header.eoffset = log->roffset;
 		log->recovered = true;
 		return -1;
 	}
@@ -391,6 +393,7 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 				"computed 0x%02X\n",
 				record_offset, rheader->pcrc, pcrc);
 		lrewind(log, log->roffset - RHEADER_SIZE - rheader->plen);
+		log->header.eoffset = log->roffset;
 		log->recovered = true;
 		return -1;
 	}
