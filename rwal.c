@@ -271,7 +271,8 @@ void lfsync(struct Log log)
 {
 	// flush the current block if not full
 	// a full block is flushed on append
-	if (log.header.eoffset % BSIZE != 0) {
+	// unless in read mode
+	if (log.roffset == -1 && log.header.eoffset % BSIZE != 0) {
 		printf("persisting log until %ld\n", log.header.eoffset);
 		bseek(log.fd, log.header.eoffset);
 		bwrite(log.fd, log.buf);
