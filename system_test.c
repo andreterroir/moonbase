@@ -76,6 +76,28 @@ void _fsync_mid_read()
 	cleanup(log_file);
 }
 
+void _close_mid_read()
+{
+	char *log_file = test_file(__func__);
+	struct Log log = lopen_append(log_file);
+
+	char buf[6000]; // a large record that spills into the second block
+	lappend_record(&log, buf, sizeof(buf));
+
+	// rewind back to the beginning without reading the record
+	lrewind(&log, log.header.soffset);
+
+	lclose(log);
+
+	// reopen at the beginning
+	log = lopen_read(log_file);
+
+	struct RecordHeader rheader;
+	TEST_ASSERT_EQUAL(0, lread_record(&log, &rheader, buf));
+
+	cleanup(log_file);
+}
+
 int main()
 {
 	UNITY_BEGIN();
@@ -89,11 +111,10 @@ int main()
 	RUN_TEST(_initialize_read_reopen_append);
 	RUN_TEST(_initialize_append_reopen_read);
 	RUN_TEST(_fsync_mid_read);
+	RUN_TEST(_close_mid_read);
 
-	if (rmdir(test_dir) == -1) {
-		perror("rmdir(test_dir)");
-		ASSERTF(false, "failed to remove test directory %s", test_dir);
-	}
+	TEST_ASSERT_MESSAGE(rmdir(test_dir) == 0, test_dir);
+
 	return UNITY_END();
 }
 

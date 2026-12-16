@@ -417,7 +417,8 @@ void lclose(struct Log log)
 			log.header.eoffset, log.header.soffset);
 
 	// flush the current block if started
-	if (log.header.eoffset % BSIZE != 0) {
+	// unless in read mode
+	if (log.roffset == -1 && log.header.eoffset % BSIZE != 0) {
 		bseek(log.fd, log.header.eoffset);
 		bwrite(log.fd, log.buf);
 	}
