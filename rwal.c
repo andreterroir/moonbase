@@ -291,17 +291,15 @@ void lfsync(struct Log log)
 // rewinding only discards it.
 void lrewind(struct Log *log, uint64_t offset)
 {
-	uint64_t curr_offset = log->roffset != -1 ? log->roffset : log->header.eoffset;
-	if (offset / BSIZE != curr_offset / BSIZE) {
-		// the current block must be persisted first, unless in read mode
-		if (log->roffset == -1) {
-			bseek(log->fd, log->header.eoffset);
-			bwrite(log->fd, log->buf);
-		}
-		// buffer the current block
-		bseek(log->fd, offset);
-		bread(log->fd, log->buf);
+	// persist the current block first, unless already in read mode
+	if (log->roffset == -1) {
+		bseek(log->fd, log->header.eoffset);
+		bwrite(log->fd, log->buf);
 	}
+	// buffer the current block
+	bseek(log->fd, offset);
+	bread(log->fd, log->buf);
+
 	log->roffset = offset;
 }
 

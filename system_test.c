@@ -98,6 +98,32 @@ void _close_mid_read()
 	cleanup(log_file);
 }
 
+void _rewind_within_block()
+{
+	char *log_file = test_file(__func__);
+	struct Log log = lopen_append(log_file);
+
+	// append records within block
+	char buf[256];
+	lappend_record(&log, buf, sizeof(buf));
+	lappend_record(&log, buf, sizeof(buf));
+	lappend_record(&log, buf, sizeof(buf));
+
+	lrewind(&log, log.header.soffset);
+	lclose(log);
+
+	log = lopen_read(log_file);
+
+	struct RecordHeader rheader;
+	int record_count = 0;
+	while (lread_record(&log, &rheader, buf) != -1) record_count++;
+	TEST_ASSERT_EQUAL(3, record_count);
+
+	lclose(log);
+
+	cleanup(log_file);
+}
+
 int main()
 {
 	UNITY_BEGIN();
@@ -112,6 +138,7 @@ int main()
 	RUN_TEST(_initialize_append_reopen_read);
 	RUN_TEST(_fsync_mid_read);
 	RUN_TEST(_close_mid_read);
+	RUN_TEST(_rewind_within_block);
 
 	TEST_ASSERT_MESSAGE(rmdir(test_dir) == 0, test_dir);
 
