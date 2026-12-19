@@ -230,8 +230,7 @@ void encode_rheader(char *buf, uint32_t iseq, uint32_t irnd, const char *bytes, 
 
 void lappend_record(struct Log *log, char *payload, int count)
 {
-	ASSERTF(log->roffset == -1 && log->recovered,
-			"Log must be in write mode to append records");
+	ASSERTF(log->recovered, "Log must be in write mode to append records");
 	ASSERTF(count > 0, "record payload length %d", count);
 	char hbuf[RHEADER_SIZE];
 	encode_rheader(hbuf, log->header.iseq, log->header.irnd, payload, count);
@@ -239,7 +238,6 @@ void lappend_record(struct Log *log, char *payload, int count)
 	lappend(log, payload, count);
 }
 
-// TODO enforce discovery of the log tail, before allowing the first append.
 void lappend(struct Log *log, char *data, int count)
 {
 	ASSERTF(log->recovered, "Log must be recovered to append data");
@@ -272,12 +270,15 @@ void lfsync(struct Log log)
 	// unless in read mode
 	if (log.roffset == -1 && log.header.eoffset % BSIZE != 0) {
 		printf("persisting log until %ld\n", log.header.eoffset);
-		// TODO use pwrite
-		bseek(log.fd, log.header.eoffset);
 		bwrite(log.fd, log.buf);
 		bseek(log.fd, log.header.eoffset); // restore the write offset
 	}
-	assert_offset(log.fd, log.header.eoffset / BSIZE * BSIZE);
+
+	if (log.roffset == -1) {
+		assert_offset(log.fd, log.header.eoffset / BSIZE * BSIZE);
+	} else {
+		assert_offset(log.fd, (log.roffset / BSIZE + 1) * BSIZE);
+	}
 
 	if (fsync(log.fd) == -1) {
 		perror("lfscyn");
@@ -367,7 +368,6 @@ void parse_rheader(const char *buf, struct RecordHeader *header)
 // When no valid record is read (the return value is -1), the buffer is
 // guaranteed to hold the data of the block that contains the log tail (pointed
 // to by roffset).
-// TODO update eoffset on invalid read
 int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 {
 	ASSERTF(log->roffset != -1, "log must be set to read mode via lrewind "
@@ -648,7 +648,6 @@ void bread(int fd, char *buf)
 
 // Write one block of data from buf (BSIZE bytes) to fd. The buffer size is
 // assumed to be at least BSIZE.
-// TODO enforce invariant that the seek position is at the beginning of the block.
 void bwrite(int fd, char *buf)
 {
 	printf("writing out buffer\n");
@@ -704,7 +703,6 @@ void append(int fd, char *buf, uint64_t *offset, char *bytes, int count)
 		// flush the buffer if full
 		if (to_copy == buf_free) {
 			printf("flushing the block for offset %ld\n", *offset);
-			bseek(fd, *offset);
 			bwrite(fd, buf);
 			memset(buf, 0, BSIZE);
 		}
