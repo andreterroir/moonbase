@@ -43,7 +43,22 @@ void bread(int fd, char *buf);
 void bwrite(int fd, char *buf);
 void bseek(int fd, off_t offset);
 void append(int fd, char *buf, uint64_t *offset, char *bytes, int count);
-void assert_offset(int fd, off_t expected);
+
+#define ASSERT_OFFSET_CHECK_(fd, expected) ({ \
+	int assert_fd_ = (fd); \
+	off_t assert_offset_ = lseek(assert_fd_, 0, SEEK_CUR); \
+	CHECKF(assert_offset_ == (expected), \
+			"fd %d is at offset %jd, expected %jd", assert_fd_, \
+			(intmax_t) assert_offset_, (intmax_t) (expected)); \
+})
+
+// Compiled like ASSERTF: under NDEBUG nothing runs, not even the lseek.
+#ifdef NDEBUG
+#define ASSERT_OFFSET(fd, expected) \
+	((void) sizeof(ASSERT_OFFSET_CHECK_(fd, expected), 0))
+#else
+#define ASSERT_OFFSET(fd, expected) ASSERT_OFFSET_CHECK_(fd, expected)
+#endif
 
 // === Interface ===
 
@@ -56,7 +71,7 @@ struct Log lopen_read(char *path)
 		bseek(log.fd, log.header.soffset);
 	}
 	bread(log.fd, log.buf);
-	assert_offset(log.fd, log.header.soffset + BSIZE);
+	ASSERT_OFFSET(log.fd, log.header.soffset + BSIZE);
 	log.roffset = log.header.soffset;
 
 	return log;
@@ -200,7 +215,7 @@ struct Log lopen(char *path)
 				header.ioffset, header.soffset, header.eoffset, BSIZE);
 
 		bseek(fd, 0);
-		assert_offset(fd, 0);
+		ASSERT_OFFSET(fd, 0);
 		bwrite(fd, buf);
 		if (fsync(fd) == -1) {
 			perror("fsyncing new header failed");
@@ -216,7 +231,7 @@ struct Log lopen(char *path)
 	// read mode inactive and recovery flag unset, unless the log is newly
 	// initialized
 	struct Log log = { header, fd, buf, -1, new_log };
-	assert_offset(log.fd, BSIZE);
+	ASSERT_OFFSET(log.fd, BSIZE);
 	return log;
 }
 
@@ -257,7 +272,7 @@ void lappend(struct Log *log, char *data, int count)
 		log->roffset = -1; // no longer in read mode
 	}
 
-	assert_offset(log->fd, log->header.eoffset / BSIZE * BSIZE);
+	ASSERT_OFFSET(log->fd, log->header.eoffset / BSIZE * BSIZE);
 
 	append(log->fd, log->buf, &log->header.eoffset, data, count);
 	printf("initial_eoffset: %ld, eoffset: %ld\n", initial_eoffset, log->header.eoffset);
@@ -277,9 +292,9 @@ void lfsync(struct Log log)
 	}
 
 	if (log.roffset == -1) {
-		assert_offset(log.fd, log.header.eoffset / BSIZE * BSIZE);
+		ASSERT_OFFSET(log.fd, log.header.eoffset / BSIZE * BSIZE);
 	} else {
-		assert_offset(log.fd, (log.roffset / BSIZE + 1) * BSIZE);
+		ASSERT_OFFSET(log.fd, (log.roffset / BSIZE + 1) * BSIZE);
 	}
 
 	if (fsync(log.fd) == -1) {
@@ -295,7 +310,7 @@ void recover(struct Log *log, uint64_t offset)
 		bread(log->fd, log->buf); // buffer if different block
 		bseek(log->fd, offset); // re-position seek for appends
 	}
-	assert_offset(log->fd, offset / BSIZE * BSIZE);
+	ASSERT_OFFSET(log->fd, offset / BSIZE * BSIZE);
 
 	if (offset > log->header.eoffset) {
 		printf("advancing log tail from %ld to discovered %ld\n",
@@ -326,7 +341,7 @@ void lrewind(struct Log *log, uint64_t offset)
 
 	bseek(log->fd, offset);
 	bread(log->fd, log->buf);
-	assert_offset(log->fd, (offset / BSIZE + 1) * BSIZE);
+	ASSERT_OFFSET(log->fd, (offset / BSIZE + 1) * BSIZE);
 
 	log->roffset = offset;
 }
@@ -714,13 +729,6 @@ void append(int fd, char *buf, uint64_t *offset, char *bytes, int count)
 	}
 	ASSERTF(count == 0, "%d bytes left unappended at offset %" PRIu64,
 			count, *offset);
-}
-
-void assert_offset(int fd, off_t expected)
-{
-	off_t offset = lseek(fd, 0, SEEK_CUR);
-	ASSERTF(offset == expected, "fd %d is at offset %jd, expected %jd",
-			fd, (intmax_t) offset, (intmax_t) expected);
 }
 
 bool lempty(struct Log log) {
