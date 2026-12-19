@@ -167,15 +167,14 @@ void lappend(struct Log *log, char *data, int count);
 void lappend_from(struct Log *log, int fd_in, int count);
 // Flush the buffer and disk cache.
 void lfsync(struct Log log);
-// Position the log offset for subsequent reads until an append. Does not
-// change the append offset - data is always appended at the end of the log.
-// which must be between soffset and eoffset (circular), at the beginning of a record.
+// Enter the read mode starting at the offset.
 // TODO support logical record offset instead?
 void lrewind(struct Log *log, uint64_t offset);
 void lread(struct Log *log, char *buf, int count);
 
 // Read a record's header and payload at the current roffset.
 // buf must be large enough to hold the record payload, possibly exceeding BSIZE.
+// The log must be in read mode, either via lopen_read or lrewind.
 int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf);
 
 // Discards the log data until the offset.

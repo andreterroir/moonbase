@@ -37,6 +37,7 @@ const char init_header[HEADER_SIZE] = {
    data block.
  */
 struct Log lopen(char *path);
+void recover(struct Log *log, uint64_t offset);
 void write_header(char *buf, struct Header header);
 void bread(int fd, char *buf);
 void bwrite(int fd, char *buf);
@@ -66,13 +67,7 @@ struct Log lopen_append(char *path)
 	struct Log log = lopen(path);
 
 	// start at the last known log tail
-	if (log.header.eoffset != BSIZE) {
-		bseek(log.fd, log.header.eoffset);
-	}
-	bread(log.fd, log.buf);
-	// file offset at the block following eoffset
-	assert_offset(log.fd, (log.header.eoffset / BSIZE + 1) * BSIZE);
-	log.roffset = log.header.eoffset;
+	lrewind(&log, log.header.eoffset);
 
 	// discover the actual log tail
 	struct RecordHeader rheader;
@@ -84,9 +79,9 @@ struct Log lopen_append(char *path)
 		else if (read_result == -1)
 			// the log is already rewound in lread_record
 			break; // the first invalid records marks the tail of the log
-		else if (read_result == -2) {
-			// the offset to rewind to if payload CRC verification fails
-			int64_t rewind_offset = log.roffset - (RHEADER_SIZE + MAX_PAYLOAD);
+		else if (read_result == -2) { // verify a large payload record
+			// the offset to reset to if payload CRC verification fails
+			int64_t record_offset = log.roffset - (RHEADER_SIZE + MAX_PAYLOAD);
 			// process large payload in full
 			uint32_t crc = crc32c_ext(CRC32C_INIT, rbuf, MAX_PAYLOAD);
 			for (int count = rheader.plen - MAX_PAYLOAD; count > 0; count -= MAX_PAYLOAD) {
@@ -96,9 +91,7 @@ struct Log lopen_append(char *path)
 			}
 			crc = crc32c_fin(crc);
 			if (crc != rheader.pcrc) {
-				lrewind(&log, rewind_offset);
-				log.header.eoffset = log.roffset;
-				log.recovered = true;
+				recover(&log, record_offset);
 				break; // invalid payload CRC
 			}
 		} else
@@ -106,8 +99,6 @@ struct Log lopen_append(char *path)
 					read_result, log.roffset);
 	}
 
-	// leave read mode
-	log.roffset = -1;
 	return log;
 }
 
@@ -239,6 +230,8 @@ void encode_rheader(char *buf, uint32_t iseq, uint32_t irnd, const char *bytes, 
 
 void lappend_record(struct Log *log, char *payload, int count)
 {
+	ASSERTF(log->roffset == -1 && log->recovered,
+			"Log must be in write mode to append records");
 	ASSERTF(count > 0, "record payload length %d", count);
 	char hbuf[RHEADER_SIZE];
 	encode_rheader(hbuf, log->header.iseq, log->header.irnd, payload, count);
@@ -249,22 +242,27 @@ void lappend_record(struct Log *log, char *payload, int count)
 // TODO enforce discovery of the log tail, before allowing the first append.
 void lappend(struct Log *log, char *data, int count)
 {
+	ASSERTF(log->recovered, "Log must be recovered to append data");
 	ASSERTF(count > 0, "append length %d", count);
+
+	uint64_t initial_eoffset = log->header.eoffset;
 	if (log->roffset != -1) {
-		if (log->roffset > log->header.eoffset) {
-			printf("advancing log tail from %ld to discovered %ld\n",
-					log->header.eoffset, log->roffset);
-			log->header.eoffset = log->roffset;
-		}
 		if (log->header.eoffset / BSIZE != log->roffset / BSIZE) {
 			// seek and refill the buffer if the write block differs from the
 			// read block
 			bseek(log->fd, log->header.eoffset);
 			bread(log->fd, log->buf);
 		}
+		bseek(log->fd, log->header.eoffset);
 		log->roffset = -1; // no longer in read mode
 	}
+
+	assert_offset(log->fd, log->header.eoffset / BSIZE * BSIZE);
+
 	append(log->fd, log->buf, &log->header.eoffset, data, count);
+	printf("initial_eoffset: %ld, eoffset: %ld\n", initial_eoffset, log->header.eoffset);
+	ASSERTF(log->header.eoffset == initial_eoffset + count,
+			"Log tails must be advanced by the payload size");
 }
 
 void lfsync(struct Log log)
@@ -274,9 +272,12 @@ void lfsync(struct Log log)
 	// unless in read mode
 	if (log.roffset == -1 && log.header.eoffset % BSIZE != 0) {
 		printf("persisting log until %ld\n", log.header.eoffset);
+		// TODO use pwrite
 		bseek(log.fd, log.header.eoffset);
 		bwrite(log.fd, log.buf);
+		bseek(log.fd, log.header.eoffset); // restore the write offset
 	}
+	assert_offset(log.fd, log.header.eoffset / BSIZE * BSIZE);
 
 	if (fsync(log.fd) == -1) {
 		perror("lfscyn");
@@ -284,22 +285,44 @@ void lfsync(struct Log log)
 	}
 }
 
-// Set the offset for subsequent reads and fill the buffer.
-// In append mode (roffset == -1) the buffer holds the dirty eoffset
-// block, which must be persisted before buffering another block.
-// In read mode the buffer holds a clean block already on disk, so
-// rewinding only discards it.
+void recover(struct Log *log, uint64_t offset)
+{
+	bseek(log->fd, offset); // seek to the current block
+	if (log->roffset / BSIZE != offset / BSIZE) {
+		bread(log->fd, log->buf); // buffer if different block
+		bseek(log->fd, offset); // re-position seek for appends
+	}
+	assert_offset(log->fd, offset / BSIZE * BSIZE);
+
+	if (offset > log->header.eoffset) {
+		printf("advancing log tail from %ld to discovered %ld\n",
+				log->header.eoffset, offset);
+		log->header.eoffset = offset;
+	}
+
+	// transition to append mode
+	log->roffset = -1;
+	log->recovered = true;
+}
+
+// Buffer the block at offset and position the file descriptor offset at the
+// next block so subsequent reads don't require a seek. In append mode
+// (roffset == -1) the buffer holds a dirty tail block, which must be
+// persisted before buffering another block. In read mode the buffer always
+// holds already persisted clean block that can be discarded.
 void lrewind(struct Log *log, uint64_t offset)
 {
-	// persist the current block, if started, unless already in read mode
-	if (log->roffset == -1 && log->header.eoffset % BSIZE != 0) {
-		bseek(log->fd, log->header.eoffset);
-		bwrite(log->fd, log->buf);
+	printf("rewinding to %ld\n", offset);
+	// persist the current block if transitioning from read mode
+	if (log->roffset == -1) {
+		if (log->header.eoffset % BSIZE != 0) {
+			// flush a dirty block if started
+			bwrite(log->fd, log->buf);
+		}
 	}
 
 	bseek(log->fd, offset);
 	bread(log->fd, log->buf);
-
 	assert_offset(log->fd, (offset / BSIZE + 1) * BSIZE);
 
 	log->roffset = offset;
@@ -307,6 +330,8 @@ void lrewind(struct Log *log, uint64_t offset)
 
 void lread(struct Log *log, char *buf, int count)
 {
+	ASSERTF(log->roffset != -1, "log must be set to read mode via lrewind "
+			"(eoffset %" PRIu64 ")", log->header.eoffset);
 	while (count > 0) {
 		int buf_offset = log->roffset % BSIZE;
 		int buf_bytes = BSIZE - buf_offset;
@@ -320,8 +345,6 @@ void lread(struct Log *log, char *buf, int count)
 		count -= to_read;
 		buf += to_read;
 		if (to_read == buf_bytes) {
-			// TODO the seek should not be necessary
-			bseek(log->fd, log->roffset);
 			bread(log->fd, log->buf);
 		}
 	}
@@ -357,9 +380,7 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 	if (rheader->hcrc != crc) {
 		printf("record header CRC mismatch at %ld: recorded 0x%02X, "
 				"computed 0x%02X\n", record_offset, rheader->hcrc, crc);
-		lrewind(log, log->roffset - RHEADER_SIZE);
-		log->header.eoffset = log->roffset;
-		log->recovered = true;
+		recover(log, log->roffset - RHEADER_SIZE);
 		return -1;
 	}
 	ASSERTF(rheader->irnd != 0, "record at %" PRId64 ": iseq %" PRIu32
@@ -375,9 +396,7 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 				record_offset,
 				log->header.iseq, log->header.irnd,
 				rheader->iseq, rheader->irnd);
-		lrewind(log, log->roffset - RHEADER_SIZE);
-		log->header.eoffset = log->roffset;
-		log->recovered = true;
+		recover(log, log->roffset - RHEADER_SIZE);
 		return -1;
 	}
 
@@ -393,9 +412,7 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 		printf("payload CRC mismatch at %ld: recorded 0x%02X, "
 				"computed 0x%02X\n",
 				record_offset, rheader->pcrc, pcrc);
-		lrewind(log, log->roffset - RHEADER_SIZE - rheader->plen);
-		log->header.eoffset = log->roffset;
-		log->recovered = true;
+		recover(log, log->roffset - RHEADER_SIZE - rheader->plen);
 		return -1;
 	}
 

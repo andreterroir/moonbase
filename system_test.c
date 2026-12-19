@@ -54,6 +54,145 @@ void _initialize_append_reopen_read()
 	cleanup(log_file);
 }
 
+void _append_within_first_block()
+{
+	char *log_file = test_file(__func__);
+
+	struct Log log = lopen_append(log_file);
+	int plen = 69;
+	int rcount = 5;
+	int data_size = rcount * (RHEADER_SIZE + plen);
+	ASSERTF(data_size < BSIZE, "test data %d bytes must fit in a block of %d",
+			data_size, BSIZE);
+	for (int i = 0; i < rcount; i++) {
+		char payload[plen];
+		memset(payload, 0xF0 + i, sizeof payload);
+		lappend_record(&log, payload, sizeof payload);
+	}
+	lfsync(log);
+	close(log.fd);
+	free(log.buf);
+
+	log = lopen_read(log_file);
+	int n = 0;
+	struct RecordHeader rheader;
+	char payload[plen];
+	while (lread_record(&log, &rheader, payload) != -1)
+		n++;
+	TEST_ASSERT_EQUAL(rcount, n);
+	TEST_ASSERT_EQUAL(-1, log.roffset);
+
+	cleanup(log_file);
+}
+
+void _append_split_header()
+{
+	char *log_file = test_file(__func__);
+
+	struct Log log = lopen_append(log_file);
+	int plen = 388;
+	int rcount = 10;
+	for (int i = 0; i < rcount; i++) {
+		char payload[plen];
+		memset(payload, 0xA0 + i, sizeof payload);
+		lappend_record(&log, payload, sizeof payload);
+	}
+	lfsync(log);
+	int existing_bytes = (RHEADER_SIZE + plen) * rcount;
+	// the header of the next appended record is split across blocks
+	ASSERTF(existing_bytes < BSIZE, "existing records %d bytes, block %d",
+			existing_bytes, BSIZE);
+	ASSERTF(existing_bytes + RHEADER_SIZE > BSIZE,
+			"next header must straddle the block: existing %d + header %zu <= %d",
+			existing_bytes, RHEADER_SIZE, BSIZE);
+
+	char new_record[] = { 0xde, 0xad, 0xbe, 0xef };
+	lappend_record(&log, new_record, sizeof new_record);
+	lfsync(log);
+	close(log.fd);
+	free(log.buf);
+
+	log = lopen_read(log_file);
+	struct RecordHeader rheader;
+	char payload[4096];
+	int n = 0;
+	while (lread_record(&log, &rheader, payload) != -1) {
+		n++;
+		if (n == rcount + 1) {
+			TEST_ASSERT_EQUAL_MEMORY(payload, new_record, rheader.plen);
+		}
+	}
+	// the newly appended record is readable
+	TEST_ASSERT_EQUAL(rcount + 1, n);
+
+	cleanup(log_file);
+}
+
+void _append_split_payload()
+{
+	char *log_file = test_file(__func__);
+
+	struct Log log = lopen_append(log_file);
+	int plen = 512;
+	int rcount = 8;
+	int data_size = rcount * (RHEADER_SIZE + plen);
+	// payload is split across blocks
+	ASSERTF(data_size - plen < BSIZE, "data %d bytes minus last payload %d "
+			"must fit in a block of %d", data_size, plen, BSIZE);
+	ASSERTF(data_size > BSIZE, "data %d bytes must exceed a block of %d",
+			data_size, BSIZE);
+	for (int i = 0; i < rcount; i++) {
+		char payload[plen];
+		memset(payload, 0xE0 + i, sizeof payload);
+		lappend_record(&log, payload, sizeof payload);
+	}
+	lfsync(log);
+	close(log.fd);
+	free(log.buf);
+
+	log = lopen_read(log_file);
+	int n = 0;
+	struct RecordHeader rheader;
+	char payload[plen];
+	while (lread_record(&log, &rheader, payload) != -1)
+		n++;
+	TEST_ASSERT_EQUAL(rcount, n);
+
+	cleanup(log_file);
+}
+
+void _append_multiblock_payload()
+{
+	char *log_file = test_file(__func__);
+
+	struct Log log = lopen_append(log_file);
+	const int nblocks = 10; // 9 data blocks
+	int plen = 8800; // more than two blocks
+	int rcount = 3;
+	int data_size = rcount * (RHEADER_SIZE + plen);
+	ASSERTF(data_size < BSIZE * nblocks, "test data %d bytes exceeds %d blocks",
+			data_size, nblocks);
+	for (int i = 0; i < rcount; i++) {
+		char payload[plen];
+		memset(payload, 0xC0 + i, sizeof payload);
+		lappend_record(&log, payload, sizeof payload);
+	}
+	lfsync(log);
+	lfsync(log);
+	close(log.fd);
+	free(log.buf);
+
+	log = lopen_read(log_file);
+	int n = 0;
+	struct RecordHeader rheader;
+	char payload[plen];
+	while (lread_record(&log, &rheader, payload) != -1)
+		n++;
+	TEST_ASSERT_EQUAL(rcount, n);
+
+	cleanup(log_file);
+}
+
 void _fsync_mid_read()
 {
 	char *log_file = test_file(__func__);
@@ -63,6 +202,7 @@ void _fsync_mid_read()
 	lappend_record(&log, buf, sizeof(buf));
 
 	// rewind back to the beginning without reading the record
+	printf("rewinding\n");
 	lrewind(&log, log.header.soffset);
 
 	lfsync(log);
@@ -126,6 +266,7 @@ void _rewind_within_block()
 
 void _rewind_to_new_block()
 {
+	printf("_rewind_to_new_block\n");
 	char *log_file = test_file(__func__);
 	struct Log log = lopen_append(log_file);
 
@@ -155,6 +296,10 @@ int main()
 
 	RUN_TEST(_initialize_read_reopen_append);
 	RUN_TEST(_initialize_append_reopen_read);
+	RUN_TEST(_append_within_first_block);
+	RUN_TEST(_append_split_header);
+	RUN_TEST(_append_split_payload);
+	RUN_TEST(_append_multiblock_payload);
 	RUN_TEST(_fsync_mid_read);
 	RUN_TEST(_close_mid_read);
 	RUN_TEST(_rewind_within_block);
