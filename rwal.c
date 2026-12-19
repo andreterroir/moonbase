@@ -67,7 +67,9 @@ struct Log lopen_append(char *path)
 	struct Log log = lopen(path);
 
 	// start at the last known log tail
-	lrewind(&log, log.header.eoffset);
+	log.roffset = log.header.eoffset;
+	bseek(log.fd, log.roffset);
+	bread(log.fd, log.buf);
 
 	// discover the actual log tail
 	struct RecordHeader rheader;

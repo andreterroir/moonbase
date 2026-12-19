@@ -59,6 +59,28 @@ void _append_within_first_block()
 	char *log_file = test_file(__func__);
 
 	struct Log log = lopen_append(log_file);
+	int rcount = 5;
+	char payload[80];
+	for (int i = 0; i < rcount; i++) lappend_record(&log, payload, sizeof payload);
+	lclose(log);
+
+	log = lopen_append(log_file);
+	lrewind(&log, log.header.soffset);
+	struct RecordHeader rheader;
+	int n = 0;
+	while (lread_record(&log, &rheader, payload) != -1) n++;
+	TEST_ASSERT_EQUAL(rcount, n);
+
+	lclose(log);
+
+	cleanup(log_file);
+}
+
+void _recover_within_first_block()
+{
+	char *log_file = test_file(__func__);
+
+	struct Log log = lopen_append(log_file);
 	int plen = 69;
 	int rcount = 5;
 	int data_size = rcount * (RHEADER_SIZE + plen);
@@ -266,7 +288,6 @@ void _rewind_within_block()
 
 void _rewind_to_new_block()
 {
-	printf("_rewind_to_new_block\n");
 	char *log_file = test_file(__func__);
 	struct Log log = lopen_append(log_file);
 
@@ -297,6 +318,7 @@ int main()
 	RUN_TEST(_initialize_read_reopen_append);
 	RUN_TEST(_initialize_append_reopen_read);
 	RUN_TEST(_append_within_first_block);
+	RUN_TEST(_recover_within_first_block);
 	RUN_TEST(_append_split_header);
 	RUN_TEST(_append_split_payload);
 	RUN_TEST(_append_multiblock_payload);
