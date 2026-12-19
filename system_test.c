@@ -124,6 +124,25 @@ void _rewind_within_block()
 	cleanup(log_file);
 }
 
+void _rewind_to_new_block()
+{
+	char *log_file = test_file(__func__);
+	struct Log log = lopen_append(log_file);
+
+	// append a record that fits the block exactly
+	char buf[BSIZE - RHEADER_SIZE];
+	lappend_record(&log, buf, sizeof(buf));
+
+	// rewind to the beginning of the second data block
+	ASSERTF(log.header.eoffset == 2 * BSIZE,
+			"Log tail is expected to be"
+			"at the beginning of the second block");
+	lrewind(&log, 2 * BSIZE);
+	lclose(log);
+
+	cleanup(log_file);
+}
+
 int main()
 {
 	UNITY_BEGIN();
@@ -139,6 +158,7 @@ int main()
 	RUN_TEST(_fsync_mid_read);
 	RUN_TEST(_close_mid_read);
 	RUN_TEST(_rewind_within_block);
+	RUN_TEST(_rewind_to_new_block);
 
 	TEST_ASSERT_MESSAGE(rmdir(test_dir) == 0, test_dir);
 

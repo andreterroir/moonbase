@@ -297,14 +297,8 @@ void lrewind(struct Log *log, uint64_t offset)
 		bwrite(log->fd, log->buf);
 	}
 
-	// buffer the current block, if changed
-	uint64_t curr_offset = log->roffset != -1
-		? log->roffset
-		: log->header.eoffset;
-	if (curr_offset / BSIZE != offset / BSIZE) {
-		bseek(log->fd, offset);
-		bread(log->fd, log->buf);
-	}
+	bseek(log->fd, offset);
+	bread(log->fd, log->buf);
 
 	assert_offset(log->fd, (offset / BSIZE + 1) * BSIZE);
 
