@@ -311,6 +311,13 @@ void lfsync(struct Log log)
 
 int recover(struct Log *log, uint64_t offset)
 {
+	if (offset < log->header.eoffset) {
+		printf("data corruption is detected for the record at %ld, which"
+				" precedes the persisted log tail %ld\n",
+				offset, log->header.eoffset);
+		return -3;
+	}
+
 	bseek(log->fd, offset); // seek to the current block
 	if (log->roffset / BSIZE != offset / BSIZE) {
 		bread(log->fd, log->buf); // buffer if different block
@@ -322,11 +329,6 @@ int recover(struct Log *log, uint64_t offset)
 		printf("advancing log tail from %ld to discovered %ld\n",
 				log->header.eoffset, offset);
 		log->header.eoffset = offset;
-	} else if (offset < log->header.eoffset) {
-		printf("data corruption is detected for the record at %ld, which"
-				" precedes the persisted log tail %ld\n",
-				offset, log->header.eoffset);
-		return -3;
 	}
 
 	// transition to append mode
