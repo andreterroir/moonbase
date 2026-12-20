@@ -72,11 +72,11 @@ int read_records_from(struct Log *log, int lsn, uint64_t offset)
 		lrewind(log, offset);
 	}
 	int res;
-	while((res = lread_record(log, &rheader, rbuf) == 0)) {
+	while((res = lread_record(log, &rheader, rbuf)) == 0) {
 		int record_offset = log->roffset - RHEADER_SIZE - rheader.plen;
 		print_record(record_offset, lsn++, rheader, rbuf);
 	}
-	assert(res != -2); // no large record payloads are written
+	ASSERTF(res != -2, "no large record payloads are expected");
 	if (res == -3) abort(); // data corruption is detected
 	return lsn;
 }
