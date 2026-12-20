@@ -36,7 +36,7 @@ const char init_header[HEADER_SIZE] = {
    Positions the log file offset at the beginning of the first
    data block.
  */
-struct Log lopen(char *path);
+struct Log lopen(char *path, bool append);
 int recover(struct Log *log, uint64_t offset);
 void write_header(char *buf, struct Header header);
 void bread(int fd, char *buf);
@@ -64,27 +64,12 @@ void append(int fd, char *buf, uint64_t *offset, char *bytes, int count);
 
 struct Log lopen_read(char *path)
 {
-	struct Log log = lopen(path);
-
-	// start at the beginning of the log
-	if (log.header.soffset != BSIZE) {
-		bseek(log.fd, log.header.soffset);
-	}
-	bread(log.fd, log.buf);
-	ASSERT_OFFSET(log.fd, log.header.soffset + BSIZE);
-	log.roffset = log.header.soffset;
-
-	return log;
+	return lopen(path, /*append*/false);
 }
 
 struct Log lopen_append(char *path)
 {
-	struct Log log = lopen(path);
-
-	// start at the last known log tail
-	log.roffset = log.header.eoffset;
-	bseek(log.fd, log.roffset);
-	bread(log.fd, log.buf);
+	struct Log log = lopen(path, /*append*/true);
 
 	// discover the actual log tail
 	struct RecordHeader rheader;
@@ -128,7 +113,7 @@ struct Log lopen_append(char *path)
 // TODO do not hardcode the size
 #define NEW_FILE_BLOCKS 1000
 
-struct Log lopen(char *path)
+struct Log lopen(char *path, bool append)
 {
 	mode_t mode = 0640; // user can write & read, group can read
 	int fd = open(path, O_CREAT | O_RDWR | O_DIRECT, mode);
@@ -234,10 +219,11 @@ struct Log lopen(char *path)
 			header.ioffset, BSIZE);
 	ASSERTF(header.soffset % BSIZE == 0, "soffset %" PRIu64 ", BSIZE %d",
 			header.soffset, BSIZE);
-	// read mode inactive and recovery flag unset, unless the log is newly
+	// start in mode with the recovery flag unset, unless the log is newly
 	// initialized
-	struct Log log = { header, fd, buf, -1, new_log };
-	ASSERT_OFFSET(log.fd, BSIZE);
+	struct Log log = { header, fd, buf, append ? header.eoffset : header.soffset, new_log };
+	bseek(fd, log.roffset);
+	bread(fd, buf);
 	return log;
 }
 
