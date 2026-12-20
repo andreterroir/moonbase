@@ -108,9 +108,10 @@ struct Log lopen_append(char *path)
 			}
 			crc = crc32c_fin(crc);
 			if (crc != rheader.pcrc) {
-				// recover reports data coccurpiton, which is only detected
+				// recover reports data corruption, which is only detected
 				// for data before eoffset, skipped in append-open.
-				ASSERTF(recover(&log, record_offset) == -1,
+				int res = recover(&log, record_offset);
+				ASSERTF(res == -1,
 						"recover cannot report corruption in lopen_append");
 				break; // invalid payload CRC
 			}
@@ -317,25 +318,21 @@ int recover(struct Log *log, uint64_t offset)
 	}
 	ASSERT_OFFSET(log->fd, offset / BSIZE * BSIZE);
 
-	// the result returned by lread_record
-	int res = -1;
-
 	if (offset > log->header.eoffset) {
 		printf("advancing log tail from %ld to discovered %ld\n",
 				log->header.eoffset, offset);
 		log->header.eoffset = offset;
 	} else if (offset < log->header.eoffset) {
-		log->header.eoffset = offset;
 		printf("data corruption is detected for the record at %ld, which"
-				" preceeds the persisted log tail %ld\n",
+				" precedes the persisted log tail %ld\n",
 				offset, log->header.eoffset);
-		res = -3;
+		return -3;
 	}
 
 	// transition to append mode
 	log->roffset = -1;
 	log->recovered = true;
-	return res;
+	return -1;
 }
 
 // Buffer the block at offset and position the file descriptor offset at the

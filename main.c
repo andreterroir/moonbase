@@ -71,7 +71,7 @@ int read_records_from(struct Log *log, int lsn, uint64_t offset)
 	if (offset != log->roffset) {
 		lrewind(log, offset);
 	}
-	while(lread_record(log, &rheader, rbuf) != -1) {
+	while(lread_record(log, &rheader, rbuf) == 0) {
 		int record_offset = log->roffset - RHEADER_SIZE - rheader.plen;
 		print_record(record_offset, lsn++, rheader, rbuf);
 	}
