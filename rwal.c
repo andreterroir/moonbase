@@ -37,7 +37,7 @@ const char init_header[HEADER_SIZE] = {
    data block.
  */
 struct Log lopen(char *path);
-void recover(struct Log *log, uint64_t offset);
+int recover(struct Log *log, uint64_t offset);
 void write_header(char *buf, struct Header header);
 void bread(int fd, char *buf);
 void bwrite(int fd, char *buf);
@@ -108,10 +108,15 @@ struct Log lopen_append(char *path)
 			}
 			crc = crc32c_fin(crc);
 			if (crc != rheader.pcrc) {
-				recover(&log, record_offset);
+				// recover reports data coccurpiton, which is only detected
+				// for data before eoffset, skipped in append-open.
+				ASSERTF(recover(&log, record_offset) == -1,
+						"recover cannot report corruption in lopen_append");
 				break; // invalid payload CRC
 			}
 		} else
+			// Data corruption before eoffset is another possibility,
+			// unreachable here.
 			ASSERTF(false, "unexpected lread_record result %d at offset %" PRId64,
 					read_result, log.roffset);
 	}
@@ -247,7 +252,7 @@ void encode_rheader(char *buf, uint32_t iseq, uint32_t irnd, const char *bytes, 
 
 void lappend_record(struct Log *log, char *payload, int count)
 {
-	ASSERTF(log->recovered, "Log must be in write mode to append records");
+	ASSERTF(log->recovered, "Recovery must precede appends");
 	ASSERTF(count > 0, "record payload length %d", count);
 	char hbuf[RHEADER_SIZE];
 	encode_rheader(hbuf, log->header.iseq, log->header.irnd, payload, count);
@@ -303,7 +308,7 @@ void lfsync(struct Log log)
 	}
 }
 
-void recover(struct Log *log, uint64_t offset)
+int recover(struct Log *log, uint64_t offset)
 {
 	bseek(log->fd, offset); // seek to the current block
 	if (log->roffset / BSIZE != offset / BSIZE) {
@@ -312,15 +317,25 @@ void recover(struct Log *log, uint64_t offset)
 	}
 	ASSERT_OFFSET(log->fd, offset / BSIZE * BSIZE);
 
+	// the result returned by lread_record
+	int res = -1;
+
 	if (offset > log->header.eoffset) {
 		printf("advancing log tail from %ld to discovered %ld\n",
 				log->header.eoffset, offset);
 		log->header.eoffset = offset;
+	} else if (offset < log->header.eoffset) {
+		log->header.eoffset = offset;
+		printf("data corruption is detected for the record at %ld, which"
+				" preceeds the persisted log tail %ld\n",
+				offset, log->header.eoffset);
+		res = -3;
 	}
 
 	// transition to append mode
 	log->roffset = -1;
 	log->recovered = true;
+	return res;
 }
 
 // Buffer the block at offset and position the file descriptor offset at the
@@ -397,8 +412,7 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 	if (rheader->hcrc != crc) {
 		printf("record header CRC mismatch at %ld: recorded 0x%02X, "
 				"computed 0x%02X\n", record_offset, rheader->hcrc, crc);
-		recover(log, log->roffset - RHEADER_SIZE);
-		return -1;
+		return recover(log, log->roffset - RHEADER_SIZE);
 	}
 	ASSERTF(rheader->irnd != 0, "record at %" PRId64 ": iseq %" PRIu32
 			", plen %" PRIu32, record_offset, rheader->iseq, rheader->plen);
@@ -413,8 +427,7 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 				record_offset,
 				log->header.iseq, log->header.irnd,
 				rheader->iseq, rheader->irnd);
-		recover(log, log->roffset - RHEADER_SIZE);
-		return -1;
+		return recover(log, log->roffset - RHEADER_SIZE);
 	}
 
 	// Return the first chunk of the payload without computing CRC.
@@ -429,8 +442,7 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 		printf("payload CRC mismatch at %ld: recorded 0x%02X, "
 				"computed 0x%02X\n",
 				record_offset, rheader->pcrc, pcrc);
-		recover(log, log->roffset - RHEADER_SIZE - rheader->plen);
-		return -1;
+		return recover(log, log->roffset - RHEADER_SIZE - rheader->plen);
 	}
 
 	return 0;

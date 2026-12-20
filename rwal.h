@@ -175,6 +175,9 @@ void lread(struct Log *log, char *buf, int count);
 // Read a record's header and payload at the current roffset.
 // buf must be large enough to hold the record payload, possibly exceeding BSIZE.
 // The log must be in read mode, either via lopen_read or lrewind.
+// Returns 0 on success, -1 on reaching the log tail, -2 on a record with large
+// payload that must be read using lread and verified by the caller, -3 on
+// corruption detected before a previously persisted log tail.
 int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf);
 
 // Discards the log data until the offset.
