@@ -6,7 +6,7 @@ CFLAGS ?= -Wall -std=gnu23 -march=native
 OBJECTS := main.o rwal.o rwal_test.o unity/unity.o
 DEPS := $(OBJECTS:.o=.d)
 
-.PHONY: test clean blockdev loopdev FORCE
+.PHONY: test clean blockdev loopdev loopdev-reset FORCE
 
 main: main.o rwal.o
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
@@ -45,10 +45,28 @@ test: rwal_test system_test
 	./system_test
 
 blockdev:
+	@devs=$$(losetup --associated $@ --noheadings --output NAME) || exit 1; \
+	for dev in $$devs; do \
+		sudo losetup --detach "$$dev" || exit 1; \
+	done
 	dd if=/dev/zero of=$@ bs=1024 count=1024
 
 loopdev: blockdev
 	sudo losetup --find --show --nooverlap $<
+
+loopdev-reset:
+	@for dev in /dev/loop[0-9]*; do \
+		if [ -f "$$dev" ]; then \
+			sudo rm -- "$$dev" || exit 1; \
+		fi; \
+	done; \
+	for sys in /sys/block/loop[0-9]*; do \
+		[ -e "$$sys" ] || continue; \
+		dev="/dev/$${sys##*/}"; \
+		if [ ! -b "$$dev" ] && [ ! -e "$$sys/loop/backing_file" ]; then \
+			sudo losetup --remove "$$dev" || exit 1; \
+		fi; \
+	done
 
 clean:
 	$(RM) main rwal rwal_test $(OBJECTS) $(DEPS) \

@@ -13,11 +13,20 @@ Run clean and build as separate commands, not concurrent Make goals.
 
 == Create a test block device
 
-Run `make loopdev` to create the backing file if absent, attach it to a free
-loop device, and print its path. An existing association is reused.
-This requires `sudo` and `losetup`; normal builds do not configure devices.
+These targets require `losetup` and `sudo` (when detaching, attaching, or
+resetting loop devices); normal builds do not configure devices.
 
-To perform the steps manually:
+Run `make blockdev` to detach any loop device associated with `blockdev` and
+reset the 1 MiB zeroed backing file.
+
+Run `make loopdev` to reset `blockdev`, attach it to a free loop device, and
+print its path.
+
+Run `make loopdev-reset` to recover from stale regular files at `/dev/loop<N>`
+or orphaned unbound kernel loop devices missing their `/dev/loop<N>` block node
+(requires `losetup --remove`).
+
+To perform the setup manually:
 
 [listing]
 dd if=/dev/zero of=blockdev bs=1024 count=1024
