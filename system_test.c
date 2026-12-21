@@ -1,5 +1,6 @@
-#include <stdlib.h>
+#include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -305,12 +306,49 @@ void _rewind_to_new_block()
 	cleanup(log_file);
 }
 
+void _corrupted_rheader()
+{
+	char *log_file = test_file(__func__);
+	struct Log log = lopen_append(log_file);
+
+	char buf[80];
+	lappend_record(&log, buf, sizeof(buf));
+	lclose(log);
+
+	int fd = open(log_file, O_RDWR);
+	if (fd == -1) {
+		perror("open");
+		TEST_FAIL_MESSAGE("failed to reopen log file");
+	}
+
+	// override record header the prefix of its payload
+	if (pwrite(fd, buf, RHEADER_SIZE, BSIZE) == -1) {
+		perror("pwrite");
+		TEST_FAIL_MESSAGE("failed to write to the log file");
+	}
+	if (fsync(fd) == -1) {
+		perror("fsync");
+		TEST_FAIL_MESSAGE("failed to fsync the log file");
+	}
+	if (close(fd) == -1) {
+		perror("close");
+		TEST_FAIL_MESSAGE("failed to close the log file");
+	}
+
+	log = lopen_read(log_file);
+	struct RecordHeader rheader;
+	TEST_ASSERT_EQUAL(-3, lread_record(&log, &rheader, buf));
+	TEST_ASSERT_EQUAL(false, log.recovered);
+
+	cleanup(log_file);
+}
+
 int main()
 {
 	UNITY_BEGIN();
 	if (mkdtemp(test_dir) == NULL) {
 		perror("mkdtemp");
-		exit(1);
+		TEST_FAIL_MESSAGE("failed to create the test directory");
 	}
 
 	// TODO run tests with a file and a block device
@@ -326,8 +364,14 @@ int main()
 	RUN_TEST(_close_mid_read);
 	RUN_TEST(_rewind_within_block);
 	RUN_TEST(_rewind_to_new_block);
+	RUN_TEST(_corrupted_rheader);
+	//RUN_TEST(_corrupted_incarnation);
+	//RUN_TEST(_corrupted_payload);
 
-	TEST_ASSERT_MESSAGE(rmdir(test_dir) == 0, test_dir);
+	if (rmdir == -1) {
+		perror("rmdir");
+		TEST_FAIL_MESSAGE("failed to remove the test directory");
+	}
 
 	return UNITY_END();
 }
