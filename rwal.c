@@ -31,12 +31,13 @@ const char init_header[HEADER_SIZE] = {
 };
 
 /*
-   Open an existing or initialize a new log. path could
-   be either a regular file or a block device.
+   Open an existing or initialize a new log. When blocks is 0, path must be an
+   existing block device; when blocks >= 2, path is opened or created as a
+   regular file (allocated to blocks BSIZE blocks when initializing a new log).
    Positions the log file offset at the beginning of the first
    data block.
  */
-struct Log lopen(char *path, bool append);
+struct Log lopen(char *path, bool append, uint64_t blocks);
 int recover(struct Log *log, uint64_t offset);
 void write_header(char *buf, struct Header header);
 void bread(int fd, char *buf);
@@ -62,14 +63,14 @@ void append(int fd, char *buf, uint64_t *offset, char *bytes, int count);
 
 // === Interface ===
 
-struct Log lopen_read(char *path)
+struct Log lopen_read(char *path, uint64_t blocks)
 {
-	return lopen(path, /*append*/false);
+	return lopen(path, /*append*/false, blocks);
 }
 
-struct Log lopen_append(char *path)
+struct Log lopen_append(char *path, uint64_t blocks)
 {
-	struct Log log = lopen(path, /*append*/true);
+	struct Log log = lopen(path, /*append*/true, blocks);
 
 	// discover the actual log tail
 	struct RecordHeader rheader;
@@ -110,24 +111,36 @@ struct Log lopen_append(char *path)
 	return log;
 }
 
-// TODO do not hardcode the size
-#define NEW_FILE_BLOCKS 1000
-
-struct Log lopen(char *path, bool append)
+struct Log lopen(char *path, bool append, uint64_t blocks)
 {
+	if (blocks > 0) {
+		CHECKF(blocks >= 2,
+				"log file requires at least 2 blocks, got %" PRIu64, blocks);
+		CHECKF(blocks <= (uint64_t) INT64_MAX / BSIZE,
+				"log file size %" PRIu64 " blocks overflows off_t", blocks);
+	}
+
+	int flags = O_RDWR | O_DIRECT | (blocks > 0 ? O_CREAT : 0);
 	mode_t mode = 0640; // user can write & read, group can read
-	int fd = open(path, O_CREAT | O_RDWR | O_DIRECT, mode);
+	int fd = open(path, flags, mode);
 	if (fd == -1)
 	{
-		fprintf(stderr, "failed to open log file: %s\n", path);
+		fprintf(stderr, "failed to open log: %s\n", path);
 		perror("open");
 		exit(1);
 	}
 
 	char *buf;
 	struct stat sb;
-	fstat(fd, &sb);
-	if (S_ISBLK(sb.st_mode)) {
+	if (fstat(fd, &sb) == -1) {
+		perror("fstat");
+		exit(1);
+	}
+	if (blocks == 0) {
+		if (!S_ISBLK(sb.st_mode)) {
+			fprintf(stderr, "%s is not a block device\n", path);
+			exit(1);
+		}
 		int block_size;
 		if (ioctl(fd, BLKSSZGET, &block_size) == -1)
 		{
@@ -163,7 +176,17 @@ struct Log lopen(char *path, bool append)
 		ASSERTF((bufptr_int & (block_size - 1)) == 0,
 				"buffer %p is not aligned to block size %d", (void *) buf, block_size);
 	} else {
-		fallocate(fd, 0, 0, NEW_FILE_BLOCKS * BSIZE);
+		if (!S_ISREG(sb.st_mode)) {
+			fprintf(stderr, "%s is not a regular file\n", path);
+			exit(1);
+		}
+		if (sb.st_size < BSIZE) {
+			if (fallocate(fd, 0, 0, (off_t) (blocks * BSIZE)) == -1) {
+				perror("failed to allocate log file");
+				exit(1);
+			}
+			sb.st_size = (off_t) (blocks * BSIZE);
+		}
 		buf = (char *) aligned_alloc(BSIZE, BSIZE);
 	}
 	if (buf == NULL) {
@@ -177,8 +200,8 @@ struct Log lopen(char *path, bool append)
 	if (new_log) {
 		printf("magic mismatch, preparing a new log device\n");
 
-		int blocks;
-		if (S_ISBLK(sb.st_mode)) {
+		uint64_t device_blocks;
+		if (blocks == 0) {
 			unsigned long long device_bytes;
 			if (ioctl(fd, BLKGETSIZE64, &device_bytes) == -1)
 			{
@@ -186,9 +209,18 @@ struct Log lopen(char *path, bool append)
 				exit(1);
 			}
 			printf("device size: %llu bytes\n", device_bytes);
-			blocks = device_bytes / BSIZE;
+			device_blocks = device_bytes / BSIZE;
+			CHECKF(device_blocks >= 2,
+					"block device size %" PRIu64 " blocks is too small (minimum 2)",
+					device_blocks);
 		} else {
-			blocks = NEW_FILE_BLOCKS;
+			if ((uint64_t) sb.st_size < blocks * BSIZE) {
+				if (fallocate(fd, 0, 0, (off_t) (blocks * BSIZE)) == -1) {
+					perror("failed to allocate log file");
+					exit(1);
+				}
+			}
+			device_blocks = blocks;
 		}
 
 		// FIXME this assumes that the block size does not change
@@ -196,7 +228,7 @@ struct Log lopen(char *path, bool append)
 		// address the issue of being able to read the entirety of
 		// the file after a block size change (if the new size is
 		// not a multiple of the block size anymore).
-		initialize_header(buf, blocks);
+		initialize_header(buf, device_blocks);
 		parse_header(buf, &header);
 		ASSERTF(header.ioffset == BSIZE
 				&& header.soffset == BSIZE

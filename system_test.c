@@ -1,7 +1,10 @@
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "assertf.h"
@@ -22,13 +25,13 @@ void _initialize_read_reopen_append()
 {
 	char *log_file = test_file(__func__);
 
-	struct Log log = lopen_read(log_file);
+	struct Log log = lopen_read(log_file, 96);
 	TEST_ASSERT_TRUE(lempty(log));
 	struct RecordHeader rheader;
 	TEST_ASSERT_EQUAL(-1, lread_record(&log, &rheader, NULL));
 	lclose(log);
 
-	log = lopen_append(log_file);
+	log = lopen_append(log_file, 96);
 	TEST_ASSERT_TRUE(lempty(log));
 	lrewind(&log, log.header.soffset);
 	TEST_ASSERT_EQUAL(-1, lread_record(&log, &rheader, NULL));
@@ -41,14 +44,14 @@ void _initialize_append_reopen_read()
 {
 	char *log_file = test_file(__func__);
 
-	struct Log log = lopen_append(log_file);
+	struct Log log = lopen_append(log_file, 96);
 	TEST_ASSERT_TRUE(lempty(log));
 	lrewind(&log, log.header.soffset);
 	struct RecordHeader rheader;
 	TEST_ASSERT_EQUAL(-1, lread_record(&log, &rheader, NULL));
 	lclose(log);
 
-	log = lopen_read(log_file);
+	log = lopen_read(log_file, 96);
 	TEST_ASSERT_EQUAL(-1, lread_record(&log, &rheader, NULL));
 	TEST_ASSERT_TRUE(lempty(log));
 	lclose(log);
@@ -60,13 +63,13 @@ void _append_within_first_block()
 {
 	char *log_file = test_file(__func__);
 
-	struct Log log = lopen_append(log_file);
+	struct Log log = lopen_append(log_file, 96);
 	int rcount = 5;
 	char payload[80];
 	for (int i = 0; i < rcount; i++) lappend_record(&log, payload, sizeof payload);
 	lclose(log);
 
-	log = lopen_append(log_file);
+	log = lopen_append(log_file, 96);
 	lrewind(&log, log.header.soffset);
 	struct RecordHeader rheader;
 	int n = 0;
@@ -82,7 +85,7 @@ void _recover_within_first_block()
 {
 	char *log_file = test_file(__func__);
 
-	struct Log log = lopen_append(log_file);
+	struct Log log = lopen_append(log_file, 96);
 	int plen = 69;
 	int rcount = 5;
 	int data_size = rcount * (RHEADER_SIZE + plen);
@@ -97,7 +100,7 @@ void _recover_within_first_block()
 	close(log.fd);
 	free(log.buf);
 
-	log = lopen_read(log_file);
+	log = lopen_read(log_file, 96);
 	int n = 0;
 	struct RecordHeader rheader;
 	char payload[plen];
@@ -113,7 +116,7 @@ void _append_split_header()
 {
 	char *log_file = test_file(__func__);
 
-	struct Log log = lopen_append(log_file);
+	struct Log log = lopen_append(log_file, 96);
 	int plen = 388;
 	int rcount = 10;
 	for (int i = 0; i < rcount; i++) {
@@ -136,7 +139,7 @@ void _append_split_header()
 	close(log.fd);
 	free(log.buf);
 
-	log = lopen_read(log_file);
+	log = lopen_read(log_file, 96);
 	struct RecordHeader rheader;
 	char payload[4096];
 	int n = 0;
@@ -156,7 +159,7 @@ void _append_split_payload()
 {
 	char *log_file = test_file(__func__);
 
-	struct Log log = lopen_append(log_file);
+	struct Log log = lopen_append(log_file, 96);
 	int plen = 512;
 	int rcount = 8;
 	int data_size = rcount * (RHEADER_SIZE + plen);
@@ -174,7 +177,7 @@ void _append_split_payload()
 	close(log.fd);
 	free(log.buf);
 
-	log = lopen_read(log_file);
+	log = lopen_read(log_file, 96);
 	int n = 0;
 	struct RecordHeader rheader;
 	char payload[plen];
@@ -189,7 +192,7 @@ void _append_multiblock_payload()
 {
 	char *log_file = test_file(__func__);
 
-	struct Log log = lopen_append(log_file);
+	struct Log log = lopen_append(log_file, 96);
 	const int nblocks = 10; // 9 data blocks
 	int plen = 8800; // more than two blocks
 	int rcount = 3;
@@ -206,7 +209,7 @@ void _append_multiblock_payload()
 	close(log.fd);
 	free(log.buf);
 
-	log = lopen_read(log_file);
+	log = lopen_read(log_file, 96);
 	int n = 0;
 	struct RecordHeader rheader;
 	char payload[plen];
@@ -220,7 +223,7 @@ void _append_multiblock_payload()
 void _fsync_mid_read()
 {
 	char *log_file = test_file(__func__);
-	struct Log log = lopen_append(log_file);
+	struct Log log = lopen_append(log_file, 96);
 
 	char buf[6000]; // a large record that spills into the second block
 	lappend_record(&log, buf, sizeof(buf));
@@ -243,7 +246,7 @@ void _fsync_mid_read()
 void _close_mid_read()
 {
 	char *log_file = test_file(__func__);
-	struct Log log = lopen_append(log_file);
+	struct Log log = lopen_append(log_file, 96);
 
 	char buf[6000]; // a large record that spills into the second block
 	lappend_record(&log, buf, sizeof(buf));
@@ -254,7 +257,7 @@ void _close_mid_read()
 	lclose(log);
 
 	// reopen at the beginning
-	log = lopen_read(log_file);
+	log = lopen_read(log_file, 96);
 
 	struct RecordHeader rheader;
 	TEST_ASSERT_EQUAL(0, lread_record(&log, &rheader, buf));
@@ -265,7 +268,7 @@ void _close_mid_read()
 void _rewind_within_block()
 {
 	char *log_file = test_file(__func__);
-	struct Log log = lopen_append(log_file);
+	struct Log log = lopen_append(log_file, 96);
 
 	// append records within block
 	char buf[256];
@@ -276,7 +279,7 @@ void _rewind_within_block()
 	lrewind(&log, log.header.soffset);
 	lclose(log);
 
-	log = lopen_read(log_file);
+	log = lopen_read(log_file, 96);
 
 	struct RecordHeader rheader;
 	int record_count = 0;
@@ -291,7 +294,7 @@ void _rewind_within_block()
 void _rewind_to_new_block()
 {
 	char *log_file = test_file(__func__);
-	struct Log log = lopen_append(log_file);
+	struct Log log = lopen_append(log_file, 96);
 
 	// append a record that fits the block exactly
 	char buf[BSIZE - RHEADER_SIZE];
@@ -310,7 +313,7 @@ void _rewind_to_new_block()
 void _corrupted_rheader()
 {
 	char *log_file = test_file(__func__);
-	struct Log log = lopen_append(log_file);
+	struct Log log = lopen_append(log_file, 96);
 
 	char buf[80];
 	lappend_record(&log, buf, sizeof(buf));
@@ -318,7 +321,7 @@ void _corrupted_rheader()
 
 	overwrite(log_file, buf, RHEADER_SIZE, log.header.soffset);
 
-	log = lopen_read(log_file);
+	log = lopen_read(log_file, 96);
 	struct RecordHeader rheader;
 	TEST_ASSERT_EQUAL(-3, lread_record(&log, &rheader, buf));
 	TEST_ASSERT_EQUAL(false, log.recovered);
@@ -329,7 +332,7 @@ void _corrupted_rheader()
 void _corrupted_payload()
 {
 	char *log_file = test_file(__func__);
-	struct Log log = lopen_append(log_file);
+	struct Log log = lopen_append(log_file, 96);
 
 	char buf[80];
 	lappend_record(&log, buf, sizeof(buf));
@@ -338,10 +341,81 @@ void _corrupted_payload()
 	// override the payload bytes 0..10 with bytes 20..30
 	overwrite(log_file, buf + 20, 10, log.header.soffset + RHEADER_SIZE);
 
-	log = lopen_read(log_file);
+	log = lopen_read(log_file, 96);
 	struct RecordHeader rheader;
 	TEST_ASSERT_EQUAL(-3, lread_record(&log, &rheader, buf));
 	TEST_ASSERT_EQUAL(false, log.recovered);
+
+	cleanup(log_file);
+}
+
+static int expect_lopen_exit(char *path, bool append, uint64_t blocks)
+{
+	fflush(stdout);
+	fflush(stderr);
+	pid_t pid = fork();
+	TEST_ASSERT_NOT_EQUAL(-1, pid);
+	if (pid == 0) {
+		int devnull = open("/dev/null", O_WRONLY);
+		if (devnull != -1) {
+			dup2(devnull, STDOUT_FILENO);
+			dup2(devnull, STDERR_FILENO);
+			close(devnull);
+		}
+		if (append)
+			lopen_append(path, blocks);
+		else
+			lopen_read(path, blocks);
+		_exit(0);
+	}
+	int status;
+	TEST_ASSERT_EQUAL(pid, waitpid(pid, &status, 0));
+	TEST_ASSERT_TRUE(WIFEXITED(status));
+	return WEXITSTATUS(status);
+}
+
+void _open_file_uses_requested_blocks()
+{
+	char *log_file = test_file(__func__);
+
+	struct Log log = lopen_append(log_file, 12);
+	TEST_ASSERT_EQUAL_UINT64(12, log.header.blocks);
+	struct stat sb;
+	TEST_ASSERT_EQUAL(0, fstat(log.fd, &sb));
+	TEST_ASSERT_EQUAL(12 * BSIZE, sb.st_size);
+	lclose(log);
+
+	log = lopen_read(log_file, 12);
+	TEST_ASSERT_EQUAL_UINT64(12, log.header.blocks);
+	lclose(log);
+
+	cleanup(log_file);
+}
+
+void _open_blockdev_does_not_create_file()
+{
+	char *log_file = test_file(__func__);
+
+	TEST_ASSERT_NOT_EQUAL(0, expect_lopen_exit(log_file, /*append*/false, 0));
+	TEST_ASSERT_EQUAL(-1, access(log_file, F_OK));
+	TEST_ASSERT_EQUAL(ENOENT, errno);
+
+	TEST_ASSERT_NOT_EQUAL(0, expect_lopen_exit(log_file, /*append*/true, 0));
+	TEST_ASSERT_EQUAL(-1, access(log_file, F_OK));
+	TEST_ASSERT_EQUAL(ENOENT, errno);
+
+	free(log_file);
+}
+
+void _open_blockdev_rejects_regular_file()
+{
+	char *log_file = test_file(__func__);
+
+	struct Log log = lopen_append(log_file, 96);
+	lclose(log);
+
+	TEST_ASSERT_NOT_EQUAL(0, expect_lopen_exit(log_file, /*append*/false, 0));
+	TEST_ASSERT_NOT_EQUAL(0, expect_lopen_exit(log_file, /*append*/true, 0));
 
 	cleanup(log_file);
 }
@@ -370,6 +444,9 @@ int main()
 	RUN_TEST(_corrupted_rheader);
 	//RUN_TEST(_corrupted_incarnation);
 	RUN_TEST(_corrupted_payload);
+	RUN_TEST(_open_file_uses_requested_blocks);
+	RUN_TEST(_open_blockdev_does_not_create_file);
+	RUN_TEST(_open_blockdev_rejects_regular_file);
 
 	if (rmdir(test_dir) == -1) {
 		perror("rmdir");

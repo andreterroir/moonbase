@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -17,9 +18,24 @@ void print_record(int offset, int lsn, struct RecordHeader header, char *payload
 
 int main(int argc, char *argv[])
 {
-	if (argc != 2) {
-		fprintf(stderr, "usage: %s [blockdev]\n", argv[0]);
+	if (argc < 2 || argc > 3) {
+		fprintf(stderr, "usage: %s <blockdev> | %s <file> <blocks>\n",
+				argv[0], argv[0]);
 		exit(1);
+	}
+
+	uint64_t blocks = 0;
+	if (argc == 3) {
+		errno = 0;
+		char *end;
+		unsigned long long parsed = strtoull(argv[2], &end, 10);
+		if (argv[2][0] < '0' || argv[2][0] > '9' || *end != '\0'
+				|| errno == ERANGE || parsed < 2
+				|| parsed > (uint64_t) INT64_MAX / BSIZE) {
+			fprintf(stderr, "invalid block count: %s\n", argv[2]);
+			exit(1);
+		}
+		blocks = parsed;
 	}
 
 	struct timespec ts;
@@ -29,7 +45,7 @@ int main(int argc, char *argv[])
 	}
 	srandom(ts.tv_nsec);
 
-	struct Log log = lopen_append(argv[1]);
+	struct Log log = lopen_append(argv[1], blocks);
 	print_header(log.header);
 
 	printf("reading existing records starting at %ld\n", log.header.soffset);

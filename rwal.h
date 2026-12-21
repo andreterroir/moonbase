@@ -153,10 +153,15 @@ struct Log {
 // defensive and require to request initialization
 // of new log device explicitly.
 
+// Pass blocks == 0 to open an existing block device (never creates a file and
+// fails if path is not a block device). Pass blocks >= 2 to open or create a
+// regular log file (allocating blocks BSIZE blocks when initializing a new
+// log; fails if path is not a regular file).
+
 // Open the log for initial replay of record data.
-struct Log lopen_read(char *path);
+struct Log lopen_read(char *path, uint64_t blocks);
 // Open the log directly for appending.
-struct Log lopen_append(char *path);
+struct Log lopen_append(char *path, uint64_t blocks);
 
 // Serialize payload into a record, computing the header.
 void lappend_record(struct Log *log, char *payload, int count);
