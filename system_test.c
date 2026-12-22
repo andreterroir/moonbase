@@ -16,6 +16,7 @@ char test_dir[] = "/tmp/rwal-systest-XXXXXX";
 
 char *test_file(const char *test_name);
 void cleanup(char *log_file);
+void overwrite(char *log_file, char *buf, size_t count, off_t offset);
 
 void _initialize_read_reopen_append()
 {
@@ -315,25 +316,7 @@ void _corrupted_rheader()
 	lappend_record(&log, buf, sizeof(buf));
 	lclose(log);
 
-	int fd = open(log_file, O_RDWR);
-	if (fd == -1) {
-		perror("open");
-		TEST_FAIL_MESSAGE("failed to reopen log file");
-	}
-
-	// override record header the prefix of its payload
-	if (pwrite(fd, buf, RHEADER_SIZE, BSIZE) == -1) {
-		perror("pwrite");
-		TEST_FAIL_MESSAGE("failed to write to the log file");
-	}
-	if (fsync(fd) == -1) {
-		perror("fsync");
-		TEST_FAIL_MESSAGE("failed to fsync the log file");
-	}
-	if (close(fd) == -1) {
-		perror("close");
-		TEST_FAIL_MESSAGE("failed to close the log file");
-	}
+	overwrite(log_file, buf, RHEADER_SIZE, BSIZE);
 
 	log = lopen_read(log_file);
 	struct RecordHeader rheader;
@@ -368,7 +351,7 @@ int main()
 	//RUN_TEST(_corrupted_incarnation);
 	//RUN_TEST(_corrupted_payload);
 
-	if (rmdir == -1) {
+	if (rmdir(test_dir) == -1) {
 		perror("rmdir");
 		TEST_FAIL_MESSAGE("failed to remove the test directory");
 	}
@@ -392,4 +375,26 @@ void cleanup(char *log_file)
 {
 	unlink(log_file);
 	free(log_file);
+}
+
+void overwrite(char *log_file, char *buf, size_t count, off_t offset) {
+	int fd = open(log_file, O_RDWR);
+	if (fd == -1) {
+		perror("open");
+		TEST_FAIL_MESSAGE("failed to reopen log file");
+	}
+
+	// override record header the prefix of its payload
+	if (pwrite(fd, buf, RHEADER_SIZE, BSIZE) == -1) {
+		perror("pwrite");
+		TEST_FAIL_MESSAGE("failed to write to the log file");
+	}
+	if (fsync(fd) == -1) {
+		perror("fsync");
+		TEST_FAIL_MESSAGE("failed to fsync the log file");
+	}
+	if (close(fd) == -1) {
+		perror("close");
+		TEST_FAIL_MESSAGE("failed to close the log file");
+	}
 }
