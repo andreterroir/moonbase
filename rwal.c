@@ -513,6 +513,7 @@ void lclose(struct Log log)
 		perror("an error on closing file");
 		exit(1);
 	}
+	free(log.buf);
 }
 
 // === Internals ===
