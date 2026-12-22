@@ -109,6 +109,8 @@ void _recover_within_first_block()
 	TEST_ASSERT_EQUAL(rcount, n);
 	TEST_ASSERT_FALSE(log.read_mode);
 
+	lclose(log);
+
 	cleanup(log_file);
 }
 
@@ -152,6 +154,8 @@ void _append_split_header()
 	// the newly appended record is readable
 	TEST_ASSERT_EQUAL(rcount + 1, n);
 
+	lclose(log);
+
 	cleanup(log_file);
 }
 
@@ -185,6 +189,8 @@ void _append_split_payload()
 		n++;
 	TEST_ASSERT_EQUAL(rcount, n);
 
+	lclose(log);
+
 	cleanup(log_file);
 }
 
@@ -217,6 +223,8 @@ void _append_multiblock_payload()
 		n++;
 	TEST_ASSERT_EQUAL(rcount, n);
 
+	lclose(log);
+
 	cleanup(log_file);
 }
 
@@ -240,6 +248,8 @@ void _fsync_mid_read()
 	struct RecordHeader rheader;
 	TEST_ASSERT_EQUAL(0, lread_record(&log, &rheader, buf));
 
+	lclose(log);
+
 	cleanup(log_file);
 }
 
@@ -261,6 +271,8 @@ void _close_mid_read()
 
 	struct RecordHeader rheader;
 	TEST_ASSERT_EQUAL(0, lread_record(&log, &rheader, buf));
+
+	lclose(log);
 
 	cleanup(log_file);
 }
@@ -326,6 +338,8 @@ void _corrupted_rheader()
 	TEST_ASSERT_EQUAL(-3, lread_record(&log, &rheader, buf));
 	TEST_ASSERT_EQUAL(false, log.recovered);
 
+	lclose(log);
+
 	cleanup(log_file);
 }
 
@@ -346,6 +360,8 @@ void _corrupted_payload()
 	struct RecordHeader rheader;
 	TEST_ASSERT_EQUAL(-3, lread_record(&log, &rheader, buf));
 	TEST_ASSERT_EQUAL(false, log.recovered);
+
+	lclose(log);
 
 	cleanup(log_file);
 }
