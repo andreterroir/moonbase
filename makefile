@@ -2,24 +2,31 @@
 
 CC ?= cc
 CFLAGS ?= -Wall -Wextra -Wconversion -std=gnu23 -march=native
+SANITIZE ?= -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
 
-OBJECTS := main.o rwal.o rwal_test.o unity/unity.o
-DEPS := $(OBJECTS:.o=.d)
+TESTS := rwal_test system_test
+SAN_TESTS := $(TESTS:=.san)
+OBJECTS := main.o rwal.o rwal_test.o system_test.o unity/unity.o
+SAN_OBJECTS := rwal.san.o rwal_test.san.o system_test.san.o unity/unity.san.o
+DEPS := $(OBJECTS:.o=.d) $(SAN_OBJECTS:.o=.d)
 
-.PHONY: test clean blockdev loopdev loopdev-reset FORCE
+.PHONY: test test-plain clean blockdev loopdev loopdev-reset FORCE
 
 main: main.o rwal.o
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
-# Can this be a generic test rule?
-rwal_test: rwal_test.o rwal.o unity/unity.o
+$(TESTS): %: %.o rwal.o unity/unity.o
 	$(CC) $(CFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
-system_test: system_test.o rwal.o unity/unity.o
-	$(CC) $(CFLAGS) $(LDFLAGS) $^ $(LDLIBS) -o $@
+$(SAN_TESTS): %.san: %.san.o rwal.san.o unity/unity.san.o
+	$(CC) $(CFLAGS) $(SANITIZE) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 $(OBJECTS): %.o: %.c .build-config
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP \
+		-MF $(@:.o=.d) -MT $@ -c $< -o $@
+
+$(SAN_OBJECTS): %.san.o: %.c .build-config
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SANITIZE) -MMD -MP \
 		-MF $(@:.o=.d) -MT $@ -c $< -o $@
 
 shquote = '$(subst ','"'"',$(1))'
@@ -27,7 +34,7 @@ shquote = '$(subst ','"'"',$(1))'
 .build-config: FORCE
 	@printf '%s\n' $(call shquote,$(CC)) $(call shquote,$(CPPFLAGS)) \
 		$(call shquote,$(CFLAGS)) $(call shquote,$(LDFLAGS)) \
-		$(call shquote,$(LDLIBS)) > $@.tmp
+		$(call shquote,$(LDLIBS)) $(call shquote,$(SANITIZE)) > $@.tmp
 	@cmp -s $@.tmp $@ || mv $@.tmp $@
 	@rm -f $@.tmp
 
@@ -40,7 +47,12 @@ FORCE:
 
 -include $(DEPS)
 
-test: rwal_test system_test
+test: $(SAN_TESTS)
+	./rwal_test.san
+	@# abort, as some tests expect a child process to exit with an error
+	ASAN_OPTIONS=abort_on_error=1 UBSAN_OPTIONS=abort_on_error=1 ./system_test.san
+
+test-plain: $(TESTS)
 	./rwal_test
 	./system_test
 
@@ -69,5 +81,5 @@ loopdev-reset:
 	done
 
 clean:
-	$(RM) main rwal rwal_test $(OBJECTS) $(DEPS) \
+	$(RM) main rwal $(TESTS) $(SAN_TESTS) $(OBJECTS) $(SAN_OBJECTS) $(DEPS) \
 		.build-config .build-config.tmp

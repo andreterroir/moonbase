@@ -439,6 +439,8 @@ void _open_blockdev_rejects_regular_file()
 
 int main()
 {
+	// keep the results if a sanitizer aborts while stdout is redirected
+	setvbuf(stdout, NULL, _IOLBF, 0);
 	UNITY_BEGIN();
 	if (mkdtemp(test_dir) == NULL) {
 		perror("mkdtemp");

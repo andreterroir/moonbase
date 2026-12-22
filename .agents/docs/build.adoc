@@ -1,8 +1,12 @@
 = Build and test
 
-Run `make` to build `main`, or `make test` to build and run the tests.
+Run `make` to build `main`, or `make test` to build and run the tests under
+AddressSanitizer and UndefinedBehaviorSanitizer. `make test-plain` runs the
+same tests without them, on the `rwal.o` that `main` links. CI runs both.
+
 Compiler and linker options can be supplied through `CC`, `CPPFLAGS`,
-`CFLAGS`, `LDFLAGS`, and `LDLIBS`; changing their values rebuilds the objects.
+`CFLAGS`, `LDFLAGS`, and `LDLIBS`; `SANITIZE` holds the flags added for
+`make test`. Changing their values rebuilds the objects.
 
 When upgrading from the old `rwal` build, run `make clean` before building.
 This removes the old executable and dependency files, which are incompatible

@@ -1,6 +1,7 @@
 main
 rwal_test
 system_test
+*.san
 a.out
 blockdev*
 readme.html
