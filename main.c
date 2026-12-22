@@ -84,7 +84,7 @@ int read_records_from(struct Log *log, int lsn, uint64_t offset)
 	struct RecordHeader rheader;
 	char rbuf[MAX_RECORD];
 
-	if (offset != log->roffset) {
+	if ((int64_t) offset != log->roffset) {
 		lrewind(log, offset);
 	}
 	int res;

@@ -48,7 +48,7 @@ void append(int fd, char *buf, uint64_t *offset, char *bytes, int count);
 #define ASSERT_OFFSET_CHECK_(fd, expected) ({ \
 	int assert_fd_ = (fd); \
 	off_t assert_offset_ = lseek(assert_fd_, 0, SEEK_CUR); \
-	CHECKF(assert_offset_ == (expected), \
+	CHECKF(assert_offset_ == (off_t) (expected), \
 			"fd %d is at offset %jd, expected %jd", assert_fd_, \
 			(intmax_t) assert_offset_, (intmax_t) (expected)); \
 })
@@ -286,7 +286,7 @@ void lappend(struct Log *log, char *data, int count)
 
 	uint64_t initial_eoffset = log->header.eoffset;
 	if (log->roffset != -1) {
-		if (log->header.eoffset / BSIZE != log->roffset / BSIZE) {
+		if (log->header.eoffset / BSIZE != (uint64_t) (log->roffset / BSIZE)) {
 			// seek and refill the buffer if the write block differs from the
 			// read block
 			bseek(log->fd, log->header.eoffset);
@@ -337,7 +337,7 @@ int recover(struct Log *log, uint64_t offset)
 	}
 
 	bseek(log->fd, offset); // seek to the current block
-	if (log->roffset / BSIZE != offset / BSIZE) {
+	if ((uint64_t) (log->roffset / BSIZE) != offset / BSIZE) {
 		bread(log->fd, log->buf); // buffer if different block
 		bseek(log->fd, offset); // re-position seek for appends
 	}
@@ -454,7 +454,7 @@ int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
 	}
 
 	lread(log, buf, rheader->plen);
-	int pcrc = crc32c(buf, rheader->plen);
+	uint32_t pcrc = crc32c(buf, rheader->plen);
 	if (rheader->pcrc != pcrc) {
 		printf("payload CRC mismatch at %ld: recorded 0x%02X, "
 				"computed 0x%02X\n",
@@ -550,7 +550,7 @@ int parse_header(const char *buf, struct Header *header)
 
 uint64_t readle(const char *buf, int count)
 {
-	ASSERTF(count <= sizeof(uint64_t), "read width %d", count);
+	ASSERTF((size_t) count <= sizeof(uint64_t), "read width %d", count);
 	uint64_t res = 0;
 	for (int i = 0; i < count; i++) {
 		res |= (uint64_t) (unsigned char)buf[i] << i * 8;
@@ -645,7 +645,7 @@ void initialize_header(char *buf, uint64_t device_blocks)
 
 char* writele(char *buf, uint64_t val, int count)
 {
-	ASSERTF(count <= sizeof(uint64_t), "write width %d", count);
+	ASSERTF((size_t) count <= sizeof(uint64_t), "write width %d", count);
 	for (int i = 0; i < count; i++) {
 		buf[i] = (char) (val >> i * 8);
 	}
