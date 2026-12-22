@@ -242,7 +242,7 @@ void _crc32c()
 		0xe2, 0x0c
 	};
 	for (size_t i = 0; i < 8; i++) {
-		uint8_t *misaligned = (uint8_t *) aligned_alloc(8, sizeof(bytes) + i);
+		uint8_t *misaligned = malloc(sizeof(bytes) + i); // at least 8 byte aligned
 		uint8_t *ptr = misaligned + i;
 		memcpy(ptr, bytes, 54);
 		TEST_ASSERT_EQUAL_HEX32(0x33BBC033, crc32c(ptr, 1));
@@ -255,6 +255,7 @@ void _crc32c()
 		TEST_ASSERT_EQUAL_HEX32(0xBFA31F36, crc32c(ptr, 8));
 		TEST_ASSERT_EQUAL_HEX32(0xDB159C1A, crc32c(ptr, 9));
 		TEST_ASSERT_EQUAL_HEX32(0x6707AC08, crc32c(ptr, 54));
+		free(misaligned);
 	}
 }
 
