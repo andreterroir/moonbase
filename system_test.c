@@ -316,7 +316,27 @@ void _corrupted_rheader()
 	lappend_record(&log, buf, sizeof(buf));
 	lclose(log);
 
-	overwrite(log_file, buf, RHEADER_SIZE, BSIZE);
+	overwrite(log_file, buf, RHEADER_SIZE, log.header.soffset);
+
+	log = lopen_read(log_file);
+	struct RecordHeader rheader;
+	TEST_ASSERT_EQUAL(-3, lread_record(&log, &rheader, buf));
+	TEST_ASSERT_EQUAL(false, log.recovered);
+
+	cleanup(log_file);
+}
+
+void _corrupted_payload()
+{
+	char *log_file = test_file(__func__);
+	struct Log log = lopen_append(log_file);
+
+	char buf[80];
+	lappend_record(&log, buf, sizeof(buf));
+	lclose(log);
+
+	// override the payload bytes 0..10 with bytes 20..30
+	overwrite(log_file, buf + 20, 10, log.header.soffset + RHEADER_SIZE);
 
 	log = lopen_read(log_file);
 	struct RecordHeader rheader;
@@ -349,7 +369,7 @@ int main()
 	RUN_TEST(_rewind_to_new_block);
 	RUN_TEST(_corrupted_rheader);
 	//RUN_TEST(_corrupted_incarnation);
-	//RUN_TEST(_corrupted_payload);
+	RUN_TEST(_corrupted_payload);
 
 	if (rmdir(test_dir) == -1) {
 		perror("rmdir");
@@ -385,7 +405,7 @@ void overwrite(char *log_file, char *buf, size_t count, off_t offset) {
 	}
 
 	// override record header the prefix of its payload
-	if (pwrite(fd, buf, RHEADER_SIZE, BSIZE) == -1) {
+	if (pwrite(fd, buf, count, offset) == -1) {
 		perror("pwrite");
 		TEST_FAIL_MESSAGE("failed to write to the log file");
 	}
