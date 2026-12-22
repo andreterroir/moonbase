@@ -19,7 +19,7 @@ char test_dir[] = "/tmp/rwal-systest-XXXXXX";
 
 char *test_file(const char *test_name);
 void cleanup(char *log_file);
-void overwrite(char *log_file, const void *buf, size_t count, off_t offset);
+void overwrite(char *log_file, const void *buf, size_t count, uint64_t offset);
 
 void _initialize_read_reopen_append()
 {
@@ -86,9 +86,9 @@ void _recover_within_first_block()
 	char *log_file = test_file(__func__);
 
 	struct Log log = lopen_append(log_file, 96);
-	int plen = 69;
-	int rcount = 5;
-	int data_size = rcount * (RHEADER_SIZE + plen);
+	constexpr int plen = 69;
+	constexpr int rcount = 5;
+	constexpr int data_size = rcount * (RHEADER_SIZE + plen);
 	ASSERTF(data_size < BSIZE, "test data %d bytes must fit in a block of %d",
 			data_size, BSIZE);
 	for (int i = 0; i < rcount; i++) {
@@ -117,15 +117,15 @@ void _append_split_header()
 	char *log_file = test_file(__func__);
 
 	struct Log log = lopen_append(log_file, 96);
-	int plen = 388;
-	int rcount = 10;
+	constexpr int plen = 388;
+	constexpr int rcount = 10;
 	for (int i = 0; i < rcount; i++) {
 		uint8_t payload[plen];
 		memset(payload, 0xA0 + i, sizeof payload);
 		lappend_record(&log, payload, sizeof payload);
 	}
 	lfsync(log);
-	int existing_bytes = (RHEADER_SIZE + plen) * rcount;
+	constexpr int existing_bytes = (RHEADER_SIZE + plen) * rcount;
 	// the header of the next appended record is split across blocks
 	ASSERTF(existing_bytes < BSIZE, "existing records %d bytes, block %d",
 			existing_bytes, BSIZE);
@@ -160,9 +160,9 @@ void _append_split_payload()
 	char *log_file = test_file(__func__);
 
 	struct Log log = lopen_append(log_file, 96);
-	int plen = 512;
-	int rcount = 8;
-	int data_size = rcount * (RHEADER_SIZE + plen);
+	constexpr int plen = 512;
+	constexpr int rcount = 8;
+	constexpr int data_size = rcount * (RHEADER_SIZE + plen);
 	// payload is split across blocks
 	ASSERTF(data_size - plen < BSIZE, "data %d bytes minus last payload %d "
 			"must fit in a block of %d", data_size, plen, BSIZE);
@@ -194,9 +194,9 @@ void _append_multiblock_payload()
 
 	struct Log log = lopen_append(log_file, 96);
 	const int nblocks = 10; // 9 data blocks
-	int plen = 8800; // more than two blocks
-	int rcount = 3;
-	int data_size = rcount * (RHEADER_SIZE + plen);
+	constexpr int plen = 8800; // more than two blocks
+	constexpr int rcount = 3;
+	constexpr int data_size = rcount * (RHEADER_SIZE + plen);
 	ASSERTF(data_size < BSIZE * nblocks, "test data %d bytes exceeds %d blocks",
 			data_size, nblocks);
 	for (int i = 0; i < rcount; i++) {
@@ -475,7 +475,7 @@ void cleanup(char *log_file)
 	free(log_file);
 }
 
-void overwrite(char *log_file, const void *buf, size_t count, off_t offset) {
+void overwrite(char *log_file, const void *buf, size_t count, uint64_t offset) {
 	int fd = open(log_file, O_RDWR);
 	if (fd == -1) {
 		perror("open");
@@ -483,7 +483,7 @@ void overwrite(char *log_file, const void *buf, size_t count, off_t offset) {
 	}
 
 	// override record header the prefix of its payload
-	if (pwrite(fd, buf, count, offset) == -1) {
+	if (pwrite(fd, buf, count, (off_t) offset) == -1) {
 		perror("pwrite");
 		TEST_FAIL_MESSAGE("failed to write to the log file");
 	}

@@ -164,7 +164,7 @@ struct Log lopen(char *path, bool append, uint64_t blocks)
 
 		size_t align = stats.stx_dio_mem_align;
 		if (align < (size_t) block_size)
-			align = block_size;
+			align = (size_t) block_size;
 		buf = (uint8_t *) aligned_alloc(align, BSIZE);
 		intptr_t bufptr_int = (intptr_t) buf;
 		printf("buffer address: 0x%lx\n", bufptr_int);
@@ -567,7 +567,7 @@ uint64_t readle(const uint8_t *buf, size_t count)
 
 const uint8_t* readu32le(const uint8_t *buf, uint32_t *i)
 {
-	*i = readle(buf, sizeof(uint32_t));
+	*i = (uint32_t) readle(buf, sizeof(uint32_t));
 	return buf + sizeof(uint32_t);
 }
 
@@ -640,7 +640,7 @@ void initialize_header(uint8_t *buf, uint64_t device_blocks)
 	// generate a non-zero incarnation salt
 	long r; // long is at least 32 bits
 	while ((r = random()) == 0);
-	writeu32le(buf + IRND_OFFSET, r);
+	writeu32le(buf + IRND_OFFSET, (uint32_t) r);
 
 	// device size
 	writeu64le(buf + BLOCKS_OFFSET, device_blocks);

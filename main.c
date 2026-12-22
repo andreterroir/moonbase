@@ -43,7 +43,7 @@ int main(int argc, char *argv[])
 		perror("failed to get clock time for random seed");
 		exit(1);
 	}
-	srandom(ts.tv_nsec);
+	srandom((unsigned) ts.tv_nsec);
 
 	struct Log log = lopen_append(argv[1], blocks);
 	print_header(log.header);

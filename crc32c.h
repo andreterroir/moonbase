@@ -24,7 +24,7 @@ static inline uint32_t crc32c32(uint32_t crc, uint32_t v)
 
 static inline uint32_t crc32c64(uint32_t crc, uint64_t v)
 {
-  return _mm_crc32_u64(crc, v);
+  return (uint32_t) _mm_crc32_u64(crc, v);
 }
 
 

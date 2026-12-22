@@ -132,10 +132,10 @@ void _write_initialized_header()
 void _encode_rheader()
 {
 	const uint8_t payload[] = { 0xca, 0xfe, 0xba, 0xbe };
-	const int plen = sizeof(payload);
+	const uint32_t plen = sizeof(payload);
 	uint8_t buf[RHEADER_SIZE];
-	const int iseq = 92;
-	const int irnd = 0xfeed;
+	const uint32_t iseq = 92;
+	const uint32_t irnd = 0xfeed;
 
 	encode_rheader(buf, iseq, irnd, payload, plen);
 
@@ -164,9 +164,9 @@ void _parse_rheader()
 {
 	uint8_t buf[RHEADER_SIZE];
 	uint8_t payload[] = { 0xBE, 0xC0, 0xFF, 0xEE };
-	int iseq = 5;
-	int irnd = 997;
-	int plen = sizeof(payload);
+	uint32_t iseq = 5;
+	uint32_t irnd = 997;
+	uint32_t plen = sizeof(payload);
 	encode_rheader(buf, iseq, irnd, payload, plen);
 
 	struct RecordHeader header;
@@ -241,7 +241,7 @@ void _crc32c()
 		0x39, 0xf5, 0x8e, 0x6f, 0xda, 0x40, 0x1f, 0xbb, 0x61, 0x06, 0xfd, 0x31, 0x72,
 		0xe2, 0x0c
 	};
-	for (int i = 0; i < 8; i++) {
+	for (size_t i = 0; i < 8; i++) {
 		uint8_t *misaligned = (uint8_t *) aligned_alloc(8, sizeof(bytes) + i);
 		uint8_t *ptr = misaligned + i;
 		memcpy(ptr, bytes, 54);
