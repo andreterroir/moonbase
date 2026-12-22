@@ -18,7 +18,7 @@
 #include "rwal.h"
 #include "rwal_internal.h"
 
-const char init_header[HEADER_SIZE] = {
+const uint8_t init_header[HEADER_SIZE] = {
 	0x52, 0x57, 0x4C, // magic: "RWL"
 	0x01, // version: 1
 	0x00, 0x00, 0x00, 0x00, // iseq: 0
@@ -39,11 +39,11 @@ const char init_header[HEADER_SIZE] = {
  */
 struct Log lopen(char *path, bool append, uint64_t blocks);
 int recover(struct Log *log, uint64_t offset);
-void write_header(char *buf, struct Header header);
-void bread(int fd, char *buf);
-void bwrite(int fd, char *buf);
+void write_header(uint8_t *buf, struct Header header);
+void bread(int fd, uint8_t *buf);
+void bwrite(int fd, uint8_t *buf);
 void bseek(int fd, off_t offset);
-void append(int fd, char *buf, uint64_t *offset, char *bytes, int count);
+void append(int fd, uint8_t *buf, uint64_t *offset, const uint8_t *bytes, int count);
 
 #define ASSERT_OFFSET_CHECK_(fd, expected) ({ \
 	int assert_fd_ = (fd); \
@@ -74,7 +74,7 @@ struct Log lopen_append(char *path, uint64_t blocks)
 
 	// discover the actual log tail
 	struct RecordHeader rheader;
-	char rbuf[MAX_PAYLOAD];
+	uint8_t rbuf[MAX_PAYLOAD];
 	while (1) {
 		int read_result = lread_record(&log, &rheader, rbuf);
 		if (read_result == 0)
@@ -131,7 +131,7 @@ struct Log lopen(char *path, bool append, uint64_t blocks)
 		exit(1);
 	}
 
-	char *buf;
+	uint8_t *buf;
 	struct stat sb;
 	if (fstat(fd, &sb) == -1) {
 		perror("fstat");
@@ -165,7 +165,7 @@ struct Log lopen(char *path, bool append, uint64_t blocks)
 		size_t align = stats.stx_dio_mem_align;
 		if (align < (size_t) block_size)
 			align = block_size;
-		buf = (char *) aligned_alloc(align, BSIZE);
+		buf = (uint8_t *) aligned_alloc(align, BSIZE);
 		intptr_t bufptr_int = (intptr_t) buf;
 		printf("buffer address: 0x%lx\n", bufptr_int);
 
@@ -188,7 +188,7 @@ struct Log lopen(char *path, bool append, uint64_t blocks)
 			}
 			sb.st_size = (off_t) (blocks * BSIZE);
 		}
-		buf = (char *) aligned_alloc(BSIZE, BSIZE);
+		buf = (uint8_t *) aligned_alloc(BSIZE, BSIZE);
 	}
 	if (buf == NULL) {
 		perror("failed to allocate the log buffer");
@@ -260,9 +260,9 @@ struct Log lopen(char *path, bool append, uint64_t blocks)
 	return log;
 }
 
-void encode_rheader(char *buf, uint32_t iseq, uint32_t irnd, const char *bytes, int count)
+void encode_rheader(uint8_t *buf, uint32_t iseq, uint32_t irnd, const void *bytes, int count)
 {
-	char *bp = buf;
+	uint8_t *bp = buf;
 	bp = writeu32le(bp, iseq);
 	bp = writeu32le(bp, irnd);
 	bp = writeu32le(bp, count);
@@ -270,17 +270,17 @@ void encode_rheader(char *buf, uint32_t iseq, uint32_t irnd, const char *bytes, 
 	bp = writeu32le(bp, crc32c(bytes, count));
 }
 
-void lappend_record(struct Log *log, char *payload, int count)
+void lappend_record(struct Log *log, const void *payload, int count)
 {
 	ASSERTF(log->recovered, "Recovery must precede appends");
 	ASSERTF(count > 0, "record payload length %d", count);
-	char hbuf[RHEADER_SIZE];
+	uint8_t hbuf[RHEADER_SIZE];
 	encode_rheader(hbuf, log->header.iseq, log->header.irnd, payload, count);
 	lappend(log, hbuf, RHEADER_SIZE);
 	lappend(log, payload, count);
 }
 
-void lappend(struct Log *log, char *data, int count)
+void lappend(struct Log *log, const void *data, int count)
 {
 	ASSERTF(log->recovered, "Log must be recovered to append data");
 	ASSERTF(count > 0, "append length %d", count);
@@ -379,10 +379,11 @@ void lrewind(struct Log *log, uint64_t offset)
 	log->roffset = offset;
 }
 
-void lread(struct Log *log, char *buf, int count)
+void lread(struct Log *log, void *buf, int count)
 {
 	ASSERTF(log->roffset != -1, "log must be set to read mode via lrewind "
 			"(eoffset %" PRIu64 ")", log->header.eoffset);
+	uint8_t *dst = buf;
 	while (count > 0) {
 		int buf_offset = log->roffset % BSIZE;
 		int buf_bytes = BSIZE - buf_offset;
@@ -391,10 +392,10 @@ void lread(struct Log *log, char *buf, int count)
 		int to_read = count < buf_bytes ? count : buf_bytes;
 		ASSERTF(buf_offset + to_read <= BSIZE,
 				"buffer offset %d + read %d exceeds %d", buf_offset, to_read, BSIZE);
-		memcpy(buf, log->buf + buf_offset, to_read);
+		memcpy(dst, log->buf + buf_offset, to_read);
 		log->roffset += to_read;
 		count -= to_read;
-		buf += to_read;
+		dst += to_read;
 		if (to_read == buf_bytes) {
 			bread(log->fd, log->buf);
 		}
@@ -403,9 +404,9 @@ void lread(struct Log *log, char *buf, int count)
 			count, log->roffset);
 }
 
-void parse_rheader(const char *buf, struct RecordHeader *header)
+void parse_rheader(const uint8_t *buf, struct RecordHeader *header)
 {
-	const char* bp = buf;
+	const uint8_t* bp = buf;
 	bp = readu32le(bp, &header->iseq);
 	bp = readu32le(bp, &header->irnd);
 	bp = readu32le(bp, &header->plen);
@@ -418,12 +419,12 @@ void parse_rheader(const char *buf, struct RecordHeader *header)
 // When no valid record is read (the return value is -1), the buffer is
 // guaranteed to hold the data of the block that contains the log tail (pointed
 // to by roffset).
-int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf)
+int lread_record(struct Log *log, struct RecordHeader *rheader, void *buf)
 {
 	ASSERTF(log->roffset != -1, "log must be set to read mode via lrewind "
 			"(eoffset %" PRIu64 ")", log->header.eoffset);
 	int64_t record_offset = log->roffset;
-	char header_buf[RHEADER_SIZE];
+	uint8_t header_buf[RHEADER_SIZE];
 	lread(log, header_buf, RHEADER_SIZE);
 	parse_rheader(header_buf, rheader);
 	uint32_t crc = crc32c(header_buf, HCRC_OFFSET);
@@ -511,9 +512,9 @@ void lclose(struct Log log)
 
 // === Internals ===
 
-int parse_header(const char *buf, struct Header *header)
+int parse_header(const uint8_t *buf, struct Header *header)
 {
-	if (strncmp(buf, init_header, MAGIC_SIZE) != 0) return -1;
+	if (memcmp(buf, init_header, MAGIC_SIZE) != 0) return -1;
 	memcpy(header->magic, buf, MAGIC_SIZE);
 
 	uint32_t crc = crc32c(buf, CRC_OFFSET);
@@ -549,38 +550,38 @@ int parse_header(const char *buf, struct Header *header)
 	return 0;
 }
 
-uint64_t readle(const char *buf, int count)
+uint64_t readle(const uint8_t *buf, int count)
 {
 	ASSERTF((size_t) count <= sizeof(uint64_t), "read width %d", count);
 	uint64_t res = 0;
 	for (int i = 0; i < count; i++) {
-		res |= (uint64_t) (unsigned char)buf[i] << i * 8;
+		res |= (uint64_t) buf[i] << i * 8;
 	}
 	return res;
 }
 
-const char* readu32le(const char *buf, uint32_t *i)
+const uint8_t* readu32le(const uint8_t *buf, uint32_t *i)
 {
 	*i = readle(buf, sizeof(uint32_t));
 	return buf + sizeof(uint32_t);
 }
 
-const char* readu64le(const char *buf, uint64_t *i)
+const uint8_t* readu64le(const uint8_t *buf, uint64_t *i)
 {
 	*i = readle(buf, sizeof(uint64_t));
 	return buf + sizeof(uint64_t);
 }
 
-uint32_t crc32c(const char *buf, int count)
+uint32_t crc32c(const void *buf, int count)
 {
 	ASSERTF(count > 0, "CRC length %d", count);
 	return crc32c_fin(crc32c_ext(CRC32C_INIT, buf, count));
 }
 
-uint32_t crc32c_ext(uint32_t crc, const char *buf, int count)
+uint32_t crc32c_ext(uint32_t crc, const void *buf, int count)
 {
-	unsigned char *ptr = (unsigned char*)buf;
-	const unsigned char *eptr = ptr + count;
+	const uint8_t *ptr = buf;
+	const uint8_t *eptr = ptr + count;
 
 	// process data in growing chunks until 8 byte alignment boundary
 	if (ptr + 1 <= eptr && (uintptr_t)ptr & 0x01) {
@@ -615,7 +616,7 @@ uint32_t crc32c_ext(uint32_t crc, const char *buf, int count)
 	}
 
 	ASSERTF(ptr == eptr, "CRC consumed %td of %d bytes",
-			ptr - (const unsigned char *) buf, count);
+			ptr - (const uint8_t *) buf, count);
 
 	return crc;
 }
@@ -625,7 +626,7 @@ uint32_t crc32c_fin(uint32_t crc)
 	return crc ^ 0xffffffffu;
 }
 
-void initialize_header(char *buf, uint64_t device_blocks)
+void initialize_header(uint8_t *buf, uint64_t device_blocks)
 {
 	memset(buf, 0, BSIZE);
 	memcpy(buf, init_header, HEADER_SIZE);
@@ -644,28 +645,28 @@ void initialize_header(char *buf, uint64_t device_blocks)
 	writeu32le(buf + CRC_OFFSET, crc);
 }
 
-char* writele(char *buf, uint64_t val, int count)
+uint8_t* writele(uint8_t *buf, uint64_t val, int count)
 {
 	ASSERTF((size_t) count <= sizeof(uint64_t), "write width %d", count);
 	for (int i = 0; i < count; i++) {
-		buf[i] = (char) (val >> i * 8);
+		buf[i] = (uint8_t) (val >> i * 8);
 	}
 	return buf + count;
 }
 
-char* writeu32le(char *buf, uint32_t val)
+uint8_t* writeu32le(uint8_t *buf, uint32_t val)
 {
 	return writele(buf, val, sizeof(uint32_t));
 }
 
-char* writeu64le(char *buf, uint64_t val)
+uint8_t* writeu64le(uint8_t *buf, uint64_t val)
 {
 	return writele(buf, val, sizeof(uint64_t));
 }
 
-void write_header(char *buf, struct Header header) {
+void write_header(uint8_t *buf, struct Header header) {
 	memcpy(buf, init_header, HEADER_SIZE);
-	char *bp = buf;
+	uint8_t *bp = buf;
 	bp += MAGIC_SIZE + VERSION_SIZE;
 	bp = writeu32le(bp, header.iseq);
 	bp = writeu32le(bp, header.irnd);
@@ -678,7 +679,7 @@ void write_header(char *buf, struct Header header) {
 
 // Read one block of data (BSIZE bytes) from fd into buf, which is asummed
 // to have a size of at least BSIZE.
-void bread(int fd, char *buf)
+void bread(int fd, uint8_t *buf)
 {
 	ssize_t bytes_read = read(fd, buf, BSIZE);
 	if (bytes_read == -1)
@@ -695,7 +696,7 @@ void bread(int fd, char *buf)
 
 // Write one block of data from buf (BSIZE bytes) to fd. The buffer size is
 // assumed to be at least BSIZE.
-void bwrite(int fd, char *buf)
+void bwrite(int fd, uint8_t *buf)
 {
 	printf("writing out buffer\n");
 	ssize_t bytes_written = write(fd, buf, BSIZE);
@@ -728,7 +729,7 @@ void bseek(int fd, off_t offset)
 // the data up to offset % BSIZE and have the size of exactly BSIZE. The buffer
 // is flushed (but not fsynced) when full. A partially filled buffer remains
 // not flushed.
-void append(int fd, char *buf, uint64_t *offset, char *bytes, int count)
+void append(int fd, uint8_t *buf, uint64_t *offset, const uint8_t *bytes, int count)
 {
 	while (count > 0) {
 		// fill the rest of the buffer

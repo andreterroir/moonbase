@@ -127,12 +127,12 @@ struct RecordHeader {
 
 #define BSIZE 4096 // WAL logical block size in bytes
 
-extern const char init_header[];
+extern const uint8_t init_header[];
 
 struct Log {
 	struct Header header;
 	int fd;
-	char *buf;
+	uint8_t *buf;
 	// -1 when the log is not in a read mode
 	int64_t roffset;
 	bool recovered;
@@ -164,9 +164,9 @@ struct Log lopen_read(char *path, uint64_t blocks);
 struct Log lopen_append(char *path, uint64_t blocks);
 
 // Serialize payload into a record, computing the header.
-void lappend_record(struct Log *log, char *payload, int count);
+void lappend_record(struct Log *log, const void *payload, int count);
 // Append already serialized record data directly.
-void lappend(struct Log *log, char *data, int count);
+void lappend(struct Log *log, const void *data, int count);
 // Append data from socket, assuming the header is appended already or is a
 // part of the data stream.
 void lappend_from(struct Log *log, int fd_in, int count);
@@ -175,7 +175,7 @@ void lfsync(struct Log log);
 // Enter the read mode starting at the offset.
 // TODO support logical record offset instead?
 void lrewind(struct Log *log, uint64_t offset);
-void lread(struct Log *log, char *buf, int count);
+void lread(struct Log *log, void *buf, int count);
 
 // Read a record's header and payload at the current roffset.
 // buf must be large enough to hold the record payload, possibly exceeding BSIZE.
@@ -183,7 +183,7 @@ void lread(struct Log *log, char *buf, int count);
 // Returns 0 on success, -1 on reaching the log tail, -2 on a record with large
 // payload that must be read using lread and verified by the caller, -3 on
 // corruption detected before a previously persisted log tail.
-int lread_record(struct Log *log, struct RecordHeader *rheader, char *buf);
+int lread_record(struct Log *log, struct RecordHeader *rheader, void *buf);
 
 // Discards the log data until the offset.
 void ltruncate(struct Log *log, uint64_t offset);
@@ -194,7 +194,7 @@ bool lempty(struct Log log);
 
 // CRC routines for caller verification of large payloads.
 #define CRC32C_INIT 0xffffffffu
-uint32_t crc32c_ext(uint32_t crc, const char *buf, int count);
+uint32_t crc32c_ext(uint32_t crc, const void *buf, int count);
 uint32_t crc32c_fin(uint32_t crc);
 
 #endif

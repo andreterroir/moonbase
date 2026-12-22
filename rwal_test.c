@@ -13,7 +13,7 @@ void tearDown() {}
 
 void _parse_initialized_header()
 {
-	char buf[BSIZE];
+	uint8_t buf[BSIZE];
 	struct Header h;
 	uint64_t device_blocks = 1 << 30;
 	initialize_header(buf, device_blocks);
@@ -33,7 +33,7 @@ void _parse_initialized_header()
 
 void _parse_header_invalid_magic()
 {
-	char buf[HEADER_SIZE];
+	uint8_t buf[HEADER_SIZE];
 	memcpy(buf, init_header, HEADER_SIZE);
 
 	// mangle magic
@@ -45,11 +45,11 @@ void _parse_header_invalid_magic()
 
 void _initialize_header()
 {
-	char buffer[BSIZE];
+	uint8_t buffer[BSIZE];
 	uint64_t device_blocks = 1 << 28; // 1TiB in 4096 (1<<12) device_blocks
 	initialize_header(buffer, device_blocks);
 
-	const char *bp = buffer;
+	const uint8_t *bp = buffer;
 
     // 0:	3b magic "RWL"
 	TEST_ASSERT_EQUAL_STRING_LEN("RWL", bp, MAGIC_SIZE);
@@ -100,7 +100,7 @@ void _initialize_header()
 
 void _write_initialized_header()
 {
-	char buf[BSIZE];
+	uint8_t buf[BSIZE];
 	uint64_t device_blocks = 1UL << 36;
 	initialize_header(buf, device_blocks);
 
@@ -131,15 +131,15 @@ void _write_initialized_header()
 
 void _encode_rheader()
 {
-	const char payload[] = { 0xca, 0xfe, 0xba, 0xbe };
+	const uint8_t payload[] = { 0xca, 0xfe, 0xba, 0xbe };
 	const int plen = sizeof(payload);
-	char buf[RHEADER_SIZE];
+	uint8_t buf[RHEADER_SIZE];
 	const int iseq = 92;
 	const int irnd = 0xfeed;
 
 	encode_rheader(buf, iseq, irnd, payload, plen);
 
-	const char *bp = buf;
+	const uint8_t *bp = buf;
 
 	uint32_t val;
 	bp = readu32le(bp, &val);
@@ -162,8 +162,8 @@ void _encode_rheader()
 
 void _parse_rheader()
 {
-	char buf[RHEADER_SIZE];
-	char payload[] = { 0xBE, 0xC0, 0xFF, 0xEE };
+	uint8_t buf[RHEADER_SIZE];
+	uint8_t payload[] = { 0xBE, 0xC0, 0xFF, 0xEE };
 	int iseq = 5;
 	int irnd = 997;
 	int plen = sizeof(payload);
@@ -181,8 +181,8 @@ void _parse_rheader()
 
 void _parse_rheader_invalid_crc()
 {
-	char buf[RHEADER_SIZE];
-	char payload[] = { 0xAB, 0xCD, 0xEF };
+	uint8_t buf[RHEADER_SIZE];
+	uint8_t payload[] = { 0xAB, 0xCD, 0xEF };
 	encode_rheader(buf, 3, 499, payload, sizeof(payload));
 
 	// mangle header CRC
@@ -196,45 +196,45 @@ void _parse_rheader_invalid_crc()
 
 void _readu32le()
 {
-	char bytes[4] = { 0x0F, 0x00, 0x00, 0xF0 };
+	uint8_t bytes[4] = { 0x0F, 0x00, 0x00, 0xF0 };
 	uint32_t val;
 	readu32le(bytes, &val);
 	TEST_ASSERT_EQUAL_HEX32(0xF000000FUL, val);
 
-	char placeholder[4] = { 0xAA, 0xAA, 0xAA, 0xAA };
+	uint8_t placeholder[4] = { 0xAA, 0xAA, 0xAA, 0xAA };
 	readu32le(placeholder, &val);
 	TEST_ASSERT_EQUAL_HEX32(0xAAAAAAAAUL, val);
 }
 
 void _readu64le()
 {
-	char bytes[8] = { 0x0F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0 };
+	uint8_t bytes[8] = { 0x0F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0 };
 	uint64_t val;
 	readu64le(bytes, &val);
 	TEST_ASSERT_EQUAL_HEX64(0xF00000000000000FUL, val);
 
-	char placeholder[8] = { 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA };
+	uint8_t placeholder[8] = { 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA };
 	readu64le(placeholder, &val);
 	TEST_ASSERT_EQUAL_HEX64(0xAAAAAAAAAAAAAAAAUL, val);
 }
 
 void _crc32c()
 {
-	char beef[4] = { 0xde, 0xad, 0xbe, 0xef };
+	uint8_t beef[4] = { 0xde, 0xad, 0xbe, 0xef };
 	TEST_ASSERT_EQUAL_HEX32(0xF1DC778E, crc32c(beef, 4));
 
-	char zero[1] = { 0x00 };
+	uint8_t zero[1] = { 0x00 };
 	TEST_ASSERT_EQUAL_HEX32(0x527D5351, crc32c(zero, 1));
 
-	char five32[4] = {0x05, 0x00, 0x00, 0x00};
+	uint8_t five32[4] = {0x05, 0x00, 0x00, 0x00};
 	TEST_ASSERT_EQUAL_HEX32(0xEE00D08C, crc32c(five32, 4));
-	char five8[1] = {0x05};
+	uint8_t five8[1] = {0x05};
 	TEST_ASSERT_EQUAL_HEX32(0x678C474D, crc32c(five8, 1));
 
 	// make the CRC computation to go through each step to reach 8 byte
 	// alignment boundary and to process the remaining tail data
 	// 1 byte + 2 bytes + 4 bytes + 40 bytes + 4 bytes + 2 bytes + 1 byte
-	const char bytes[54] = {
+	const uint8_t bytes[54] = {
 		0x60, 0xea, 0xe5, 0x09, 0xc6, 0x9b, 0xfd, 0x1d, 0x2d, 0x56, 0x99, 0xd6, 0xd0,
 		0x69, 0x15, 0x93, 0x15, 0xc6, 0x6d, 0x52, 0xf9, 0x84, 0x6e, 0x24, 0x07, 0x93,
 		0xc6, 0xfb, 0x42, 0x39, 0x01, 0xe6, 0x43, 0x3a, 0x0d, 0x8d, 0x73, 0x23, 0x77,
@@ -242,8 +242,8 @@ void _crc32c()
 		0xe2, 0x0c
 	};
 	for (int i = 0; i < 8; i++) {
-		char *misaligned = (char *) aligned_alloc(8, sizeof(bytes) + i);
-		char *ptr = misaligned + i;
+		uint8_t *misaligned = (uint8_t *) aligned_alloc(8, sizeof(bytes) + i);
+		uint8_t *ptr = misaligned + i;
 		memcpy(ptr, bytes, 54);
 		TEST_ASSERT_EQUAL_HEX32(0x33BBC033, crc32c(ptr, 1));
 		TEST_ASSERT_EQUAL_HEX32(0xF92FD2F6, crc32c(ptr, 2));

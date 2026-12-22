@@ -5,17 +5,17 @@
 
 #include "rwal.h"
 
-void initialize_header(char *buf, uint64_t blocks);
-int parse_header(const char *buf, struct Header *header);
-void write_header(char *buf, struct Header header);
-void encode_rheader(char *buf, uint32_t iseq, uint32_t irnd, const char *bytes, int count);
-void parse_rheader(const char *buf, struct RecordHeader *header);
+void initialize_header(uint8_t *buf, uint64_t blocks);
+int parse_header(const uint8_t *buf, struct Header *header);
+void write_header(uint8_t *buf, struct Header header);
+void encode_rheader(uint8_t *buf, uint32_t iseq, uint32_t irnd, const void *bytes, int count);
+void parse_rheader(const uint8_t *buf, struct RecordHeader *header);
 
-const char* readu32le(const char *buf, uint32_t *i);
-const char* readu64le(const char *buf, uint64_t *i);
-char* writeu32le(char *buf, uint32_t val);
-char* writeu64le(char *buf, uint64_t val);
+const uint8_t* readu32le(const uint8_t *buf, uint32_t *i);
+const uint8_t* readu64le(const uint8_t *buf, uint64_t *i);
+uint8_t* writeu32le(uint8_t *buf, uint32_t val);
+uint8_t* writeu64le(uint8_t *buf, uint64_t val);
 
-uint32_t crc32c(const char *buf, int count);
+uint32_t crc32c(const void *buf, int count);
 
 #endif

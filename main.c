@@ -12,9 +12,9 @@
 // returns next LSN
 int read_records_from(struct Log *log, int lsn, uint64_t offset);
 
-void printhex(const char* label, const char *buf, int count);
+void printhex(const char* label, const void *buf, int count);
 void print_header(struct Header header);
-void print_record(uint64_t offset, int lsn, struct RecordHeader header, char *payload);
+void print_record(uint64_t offset, int lsn, struct RecordHeader header, uint8_t *payload);
 
 int main(int argc, char *argv[])
 {
@@ -53,10 +53,10 @@ int main(int argc, char *argv[])
 	printf("roffset: %ld, eoffset: %ld\n", log.roffset, log.header.eoffset);
 
 	// append two records
-	char record1[] = { 0xde, 0xad, 0xbe, 0xef };
+	uint8_t record1[] = { 0xde, 0xad, 0xbe, 0xef };
 	const int plen = sizeof(record1);
 	lappend_record(&log, record1, sizeof(record1));
-	char record2[] = { 0xca, 0xfe, 0xba, 0xbe };
+	uint8_t record2[] = { 0xca, 0xfe, 0xba, 0xbe };
 	ASSERTF(sizeof(record2) == plen, "record2 length %zu, record1 length %d",
 			sizeof(record2), plen);
 	lappend_record(&log, record2, sizeof(record2));
@@ -68,7 +68,7 @@ int main(int argc, char *argv[])
 	lsn = read_records_from(&log, lsn, record_offset);
 
 	// append and then read another record
-	char record3[] = { 0xc0, 0xff, 0xee };
+	uint8_t record3[] = { 0xc0, 0xff, 0xee };
 	lappend_record(&log, record3, sizeof(record3));
 	record_len = RHEADER_SIZE + sizeof(record3);
 	record_offset = log.header.eoffset - record_len;
@@ -82,7 +82,7 @@ int read_records_from(struct Log *log, int lsn, uint64_t offset)
 {
 	printf("reading records at %ld starting from %d\n", offset, lsn);
 	struct RecordHeader rheader;
-	char rbuf[MAX_RECORD];
+	uint8_t rbuf[MAX_RECORD];
 
 	if ((int64_t) offset != log->roffset) {
 		lrewind(log, offset);
@@ -97,12 +97,13 @@ int read_records_from(struct Log *log, int lsn, uint64_t offset)
 	return lsn;
 }
 
-void printhex(const char *label, const char *buf, int count)
+void printhex(const char *label, const void *buf, int count)
 {
+	const uint8_t *bytes = buf;
 	printf("%s: ", label);
 	for (int i = 0; i < count; i++)
 	{
-		printf("0x%02X ", (unsigned char) buf[i]);
+		printf("0x%02X ", bytes[i]);
 	}
 	putchar('\n');
 }
@@ -118,18 +119,18 @@ void print_header(struct Header header)
 	printf("===WAL Header===\n");
 	printf("magic: %3s\n", header.magic);
 	printf("iseq: %d\n", header.iseq);
-	printhex("irnd", (char *)&header.irnd, sizeof(header.irnd));
+	printhex("irnd", &header.irnd, sizeof(header.irnd));
 	printf("blocks: %ld, (log size %ld bytes)\n", header.blocks,
 			header.blocks * BSIZE);
 	printf("ioffset: %ld\n", header.ioffset);
 	printf("soffset: %ld\n", header.soffset);
 	printf("eoffset: %ld\n", header.eoffset);
-	printhex("crc", (char *)&header.crc, sizeof(header.crc));
+	printhex("crc", &header.crc, sizeof(header.crc));
 	printf("================\n");
 	printf(COLOR_RESET);
 }
 
-void print_record(uint64_t offset, int lsn, struct RecordHeader header, char *payload)
+void print_record(uint64_t offset, int lsn, struct RecordHeader header, uint8_t *payload)
 {
 	if (lsn & 1)
 		printf(COLOR_GREEN);
@@ -137,10 +138,10 @@ void print_record(uint64_t offset, int lsn, struct RecordHeader header, char *pa
 		printf(COLOR_BLUE);
 	printf("-- %-6lu: record %06d-\n", offset, lsn);
 	printf("iseq: %d\n", header.iseq);
-	printhex("irnd", (char*)&header.irnd, sizeof(header.irnd));
+	printhex("irnd", &header.irnd, sizeof(header.irnd));
 	printf("plen: %d\n", header.plen);
-	printhex("hcrc", (char*)&header.hcrc, sizeof(header.hcrc));
-	printhex("pcrc", (char*)&header.pcrc, sizeof(header.pcrc));
+	printhex("hcrc", &header.hcrc, sizeof(header.hcrc));
+	printhex("pcrc", &header.pcrc, sizeof(header.pcrc));
 	printhex("payload", payload, header.plen);
 	printf("----------------\n");
 	printf(COLOR_RESET);
