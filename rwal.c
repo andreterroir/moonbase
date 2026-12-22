@@ -87,10 +87,11 @@ struct Log lopen_append(char *path, uint64_t blocks)
 			int64_t record_offset = log.roffset - (RHEADER_SIZE + MAX_PAYLOAD);
 			// process large payload in full
 			uint32_t crc = crc32c_ext(CRC32C_INIT, rbuf, MAX_PAYLOAD);
-			for (int count = rheader.plen - MAX_PAYLOAD; count > 0; count -= MAX_PAYLOAD) {
+			for (uint32_t count = rheader.plen - MAX_PAYLOAD; count > 0;) {
 				int chunk_size = count < MAX_PAYLOAD ? count : MAX_PAYLOAD;
 				lread(&log, rbuf, chunk_size);
 				crc = crc32c_ext(crc, rbuf, chunk_size);
+				count -= chunk_size;
 			}
 			crc = crc32c_fin(crc);
 			if (crc != rheader.pcrc) {

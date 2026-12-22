@@ -14,7 +14,7 @@ int read_records_from(struct Log *log, int lsn, uint64_t offset);
 
 void printhex(const char* label, const char *buf, int count);
 void print_header(struct Header header);
-void print_record(int offset, int lsn, struct RecordHeader header, char *payload);
+void print_record(uint64_t offset, int lsn, struct RecordHeader header, char *payload);
 
 int main(int argc, char *argv[])
 {
@@ -64,7 +64,7 @@ int main(int argc, char *argv[])
 
 	// read the records back
 	int record_len = RHEADER_SIZE + plen;
-	int record_offset = log.header.eoffset - 2 * record_len;
+	uint64_t record_offset = log.header.eoffset - 2 * record_len;
 	lsn = read_records_from(&log, lsn, record_offset);
 
 	// append and then read another record
@@ -89,7 +89,7 @@ int read_records_from(struct Log *log, int lsn, uint64_t offset)
 	}
 	int res;
 	while((res = lread_record(log, &rheader, rbuf)) == 0) {
-		int record_offset = log->roffset - RHEADER_SIZE - rheader.plen;
+		uint64_t record_offset = log->roffset - RHEADER_SIZE - rheader.plen;
 		print_record(record_offset, lsn++, rheader, rbuf);
 	}
 	ASSERTF(res != -2, "no large record payloads are expected");
@@ -129,13 +129,13 @@ void print_header(struct Header header)
 	printf(COLOR_RESET);
 }
 
-void print_record(int offset, int lsn, struct RecordHeader header, char *payload)
+void print_record(uint64_t offset, int lsn, struct RecordHeader header, char *payload)
 {
 	if (lsn & 1)
 		printf(COLOR_GREEN);
 	else
 		printf(COLOR_BLUE);
-	printf("-- %-6d: record %06d-\n", offset, lsn);
+	printf("-- %-6lu: record %06d-\n", offset, lsn);
 	printf("iseq: %d\n", header.iseq);
 	printhex("irnd", (char*)&header.irnd, sizeof(header.irnd));
 	printf("plen: %d\n", header.plen);
