@@ -7,8 +7,6 @@
 #include "rwal.h"
 #include "rwal_internal.h"
 
-#define MAX_RECORD 1024
-
 // returns next LSN
 int read_records_from(struct Log *log, int lsn, uint64_t offset);
 
@@ -82,7 +80,7 @@ int read_records_from(struct Log *log, int lsn, uint64_t offset)
 {
 	printf("reading records at %ld starting from %d\n", offset, lsn);
 	struct RecordHeader rheader;
-	uint8_t rbuf[MAX_RECORD];
+	uint8_t rbuf[MAX_PAYLOAD];
 
 	if (!log->read_mode || offset != log->roffset) {
 		lrewind(log, offset);
