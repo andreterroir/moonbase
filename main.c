@@ -12,7 +12,7 @@
 // returns next LSN
 int read_records_from(struct Log *log, int lsn, uint64_t offset);
 
-void printhex(const char* label, const void *buf, int count);
+void printhex(const char* label, const void *buf, size_t count);
 void print_header(struct Header header);
 void print_record(uint64_t offset, int lsn, struct RecordHeader header, uint8_t *payload);
 
@@ -50,20 +50,20 @@ int main(int argc, char *argv[])
 
 	printf("reading existing records starting at %ld\n", log.header.soffset);
 	int lsn = read_records_from(&log, 0/*lsn*/, log.header.soffset);
-	printf("roffset: %ld, eoffset: %ld\n", log.roffset, log.header.eoffset);
+	printf("eoffset: %ld\n", log.header.eoffset);
 
 	// append two records
 	uint8_t record1[] = { 0xde, 0xad, 0xbe, 0xef };
-	const int plen = sizeof(record1);
+	const size_t plen = sizeof(record1);
 	lappend_record(&log, record1, sizeof(record1));
 	uint8_t record2[] = { 0xca, 0xfe, 0xba, 0xbe };
-	ASSERTF(sizeof(record2) == plen, "record2 length %zu, record1 length %d",
+	ASSERTF(sizeof(record2) == plen, "record2 length %zu, record1 length %zu",
 			sizeof(record2), plen);
 	lappend_record(&log, record2, sizeof(record2));
 	lfsync(log);
 
 	// read the records back
-	int record_len = RHEADER_SIZE + plen;
+	size_t record_len = RHEADER_SIZE + plen;
 	uint64_t record_offset = log.header.eoffset - 2 * record_len;
 	lsn = read_records_from(&log, lsn, record_offset);
 
@@ -73,7 +73,7 @@ int main(int argc, char *argv[])
 	record_len = RHEADER_SIZE + sizeof(record3);
 	record_offset = log.header.eoffset - record_len;
 	lsn = read_records_from(&log, lsn, record_offset);
-	printf("roffset: %ld, eoffset: %ld\n", log.roffset, log.header.eoffset);
+	printf("eoffset: %ld\n", log.header.eoffset);
 
 	lclose(log);
 }
@@ -84,7 +84,7 @@ int read_records_from(struct Log *log, int lsn, uint64_t offset)
 	struct RecordHeader rheader;
 	uint8_t rbuf[MAX_RECORD];
 
-	if ((int64_t) offset != log->roffset) {
+	if (!log->read_mode || offset != log->roffset) {
 		lrewind(log, offset);
 	}
 	int res;
@@ -97,11 +97,11 @@ int read_records_from(struct Log *log, int lsn, uint64_t offset)
 	return lsn;
 }
 
-void printhex(const char *label, const void *buf, int count)
+void printhex(const char *label, const void *buf, size_t count)
 {
 	const uint8_t *bytes = buf;
 	printf("%s: ", label);
-	for (int i = 0; i < count; i++)
+	for (size_t i = 0; i < count; i++)
 	{
 		printf("0x%02X ", bytes[i]);
 	}

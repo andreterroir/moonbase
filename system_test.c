@@ -107,7 +107,7 @@ void _recover_within_first_block()
 	while (lread_record(&log, &rheader, payload) != -1)
 		n++;
 	TEST_ASSERT_EQUAL(rcount, n);
-	TEST_ASSERT_EQUAL(-1, log.roffset);
+	TEST_ASSERT_FALSE(log.read_mode);
 
 	cleanup(log_file);
 }
@@ -335,6 +335,7 @@ void _corrupted_payload()
 	struct Log log = lopen_append(log_file, 96);
 
 	uint8_t buf[80];
+	for (uint8_t i = 0; i < sizeof(buf); i++) buf[i] = i;
 	lappend_record(&log, buf, sizeof(buf));
 	lclose(log);
 
