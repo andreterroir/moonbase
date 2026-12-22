@@ -509,7 +509,7 @@ void lclose(struct Log log)
 	printf("final start offset: %lu, end offset: %lu\n",
 			log.header.soffset, log.header.eoffset);
 
-	if (close(log.fd) == 1) {
+	if (close(log.fd) == -1) {
 		perror("an error on closing file");
 		exit(1);
 	}
